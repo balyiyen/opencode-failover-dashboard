@@ -95,6 +95,11 @@ I18N = {
         "api_retry": "Tekrar dene",
         "footer": "OpenCode Dashboard · {models} model · {providers} sağlayıcı · {ok} çalışan · {quota} kota dolu · {chats} sohbet",
         "telegram": "Telegram kanalı",
+        "update_check": "Güncellemeyi kontrol et",
+        "update_checking": "Güncelleme kontrol ediliyor...",
+        "update_latest": "Güncelsiniz: v{v}",
+        "update_available": "Yeni sürüm var: v{latest} (mevcut: v{current})",
+        "update_error": "Güncelleme kontrolü başarısız: {err}",
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
         "stale_close": "Sekmeyi kapat",
@@ -200,6 +205,11 @@ I18N = {
         "api_retry": "Retry",
         "footer": "OpenCode Dashboard · {models} models · {providers} providers · {ok} working · {quota} quota full · {chats} chats",
         "telegram": "Telegram channel",
+        "update_check": "Check for updates",
+        "update_checking": "Checking for updates...",
+        "update_latest": "You're up to date: v{v}",
+        "update_available": "Update available: v{latest} (current: v{current})",
+        "update_error": "Update check failed: {err}",
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
         "stale_close": "Close tab",
@@ -522,6 +532,25 @@ document.addEventListener('DOMContentLoaded',()=>{
     const v=sessionStorage.getItem('ocd_view');if(v&&['models','order','chats','history'].includes(v))setView(v);
   }catch(e){}
 });
+
+
+function checkUpdate(){
+  var b=document.getElementById('updBtn');
+  if(b){ b.disabled=true; b.textContent=T.update_checking; }
+  fetch('/api/update-check').then(function(r){ return r.json(); }).then(function(d){
+    if(b){ b.disabled=false; b.textContent=T.update_check; }
+    if(!d.ok){ showToast(T.update_error.replace('{err}', d.error||'')); return; }
+    if(d.has_update){
+      showToast(T.update_available.replace('{latest}', d.latest||'').replace('{current}', d.current||''));
+      if(d.url){ window.open(d.url, '_blank'); }
+    } else {
+      showToast(T.update_latest.replace('{v}', d.current||d.latest||''));
+    }
+  }).catch(function(e){
+    if(b){ b.disabled=false; b.textContent=T.update_check; }
+    showToast(T.update_error.replace('{err}', String(e)));
+  });
+}
 """
 
 ICO_COLLAPSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>'
@@ -539,6 +568,7 @@ ICO_GRIP = '<svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" 
 ICO_UP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>'
 ICO_DOWN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 ICO_TG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="me-1" aria-hidden="true"><path d="m15 10-4 4 6 6 4-16-18 7 4 2 2 6 3-4"/></svg>'
+ICO_SYNC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-1" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>'
 
 
 def render(od, lang="tr"):
@@ -563,6 +593,7 @@ def render(od, lang="tr"):
     qr_png = od.qr_png
     lan_url = od.lan_url
     TELEGRAM_URL = od.TELEGRAM_URL
+    APP_VERSION = getattr(od, "APP_VERSION", "1.2.0")
 
     lang = lang if lang in LANGS else "tr"
     try:
@@ -728,12 +759,15 @@ def render(od, lang="tr"):
 
     qerr = db_quota_errors()
     if qerr:
-        q_items = "".join(
-            f'<div class="list-group-item"><span class="oc-status bad me-2"><span class="sdot"></span>HTTP {int(e["status"])}</span>'
-            f'<span class="small">{esc(e["message"])}</span>'
-            f'{("<div class=small style=color:#b45309;margin-top:4px>" + esc(e["reset"]) + "</div>") if e["reset"] else ""}</div>'
-            for e in qerr[:12])
-        q_body = f'<div class="list-group list-group-flush">{q_items}</div>'
+        q_items = []
+        for e in qerr[:12]:
+            st = str(e.get("status", "")).strip()
+            st = str(int(st)) if st.lstrip("-").isdigit() else (st or "?")
+            q_items.append(
+                f'<div class="list-group-item"><span class="oc-status bad me-2"><span class="sdot"></span>HTTP {esc(st)}</span>'
+                f'<span class="small">{esc(e.get("message", ""))}</span>'
+                f'{("<div class=small style=color:#b45309;margin-top:4px>" + esc(e.get("reset", "")) + "</div>") if e.get("reset") else ""}</div>')
+        q_body = f'<div class="list-group list-group-flush">{"".join(q_items)}</div>'
     else:
         q_body = f'<div class="card-body text-secondary small">{tr(lang, "quota_empty")}</div>'
 
@@ -748,7 +782,9 @@ def render(od, lang="tr"):
                  if qr_ok else "")
     js_strings = {k: tr(lang, k) for k in ("stale_title", "stale_desc", "stale_close",
                                            "last_op", "order_saved", "order_default", "close", "copied",
-                                           "testing_btn", "testing_toast")}
+                                           "testing_btn", "testing_toast", "update_check",
+                                           "update_checking", "update_latest", "update_available",
+                                           "update_error")}
 
     html = f"""<!DOCTYPE html><html lang="{lang}" data-bs-theme="light"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -956,8 +992,11 @@ def render(od, lang="tr"):
         </main>
 
         <footer class="oc-footer">
-          <span>{tr(lang, "footer", models=len(models), providers=len(grouped), ok=counts.get('ok',0), quota=counts.get('quota',0), chats=len(recent))} · {tr(lang, "no_api_before_error")}</span>
-          <a class="btn btn-sm btn-outline-secondary" href="{TELEGRAM_URL}" target="_blank" rel="noopener">{ICO_TG}{tr(lang, "telegram")}</a>
+          <span>{tr(lang, "footer", models=len(models), providers=len(grouped), ok=counts.get('ok',0), quota=counts.get('quota',0), chats=len(recent))} · {tr(lang, "no_api_before_error")} · v{APP_VERSION}</span>
+          <div class="d-flex gap-2 flex-wrap">
+            <button class="btn btn-sm btn-outline-secondary" id="updBtn" onclick="checkUpdate()">{ICO_SYNC}{tr(lang, "update_check")}</button>
+            <a class="btn btn-sm btn-outline-secondary" href="{TELEGRAM_URL}" target="_blank" rel="noopener">{ICO_TG}{tr(lang, "telegram")}</a>
+          </div>
         </footer>
       </div>
     </div>

@@ -87,6 +87,8 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
+APP_VERSION = "1.2.0"
+GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Panel simgesi (PWA/telefon). EXE tek dosya oldugu icin icine gomulu.
 APP_ICON_PNG_B64 = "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"
 LANGS = ("tr", "en")
@@ -1709,6 +1711,37 @@ def watcher_loop():
 # Historical quota errors from local DB (read-only)
 # --------------------------------------------------------------------------
 
+def check_update():
+    """GitHub'daki son surumu kontrol et (kullanicinin istedigi zaman)."""
+    cur = APP_VERSION
+    try:
+        url = f"https://api.github.com/repos/{GITHUB_REPO}/releases/latest"
+        req = urllib.request.Request(url, headers={"User-Agent": "opencode-dashboard",
+                                                   "Accept": "application/vnd.github+json"})
+        with urllib.request.urlopen(req, timeout=10) as r:
+            data = json.loads(r.read().decode("utf-8", "replace"))
+        tag = str(data.get("tag_name") or "").strip()
+        latest = tag.lstrip("vV")
+        html_url = str(data.get("html_url") or f"https://github.com/{GITHUB_REPO}/releases/latest")
+
+        def norm(v):
+            parts = []
+            for p in re.split(r"[.\-+]", str(v)):
+                try:
+                    parts.append(int(p))
+                except Exception:
+                    parts.append(0)
+            return tuple(parts[:4] or [0])
+
+        has = norm(latest) > norm(cur) if latest else False
+        return {"ok": True, "current": cur, "latest": latest or tag,
+                "url": html_url, "has_update": has}
+    except Exception as e:
+        return {"ok": False, "current": cur, "latest": "",
+                "url": f"https://github.com/{GITHUB_REPO}/releases/latest",
+                "has_update": False, "error": str(e)[:200]}
+
+
 def db_quota_errors():
     errors = []
     if not os.path.exists(DB):
@@ -1861,6 +1894,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 }
             finish_signal = False
             return self._json(d)
+        if route == "/api/update-check":
+            return self._json(check_update())
         if route in ("/", "/index.html"):
             try:
                 data = render(lang)
@@ -1911,28 +1946,37 @@ def log_crash():
         pass
 
 
-def main():
+def main(open_browser=None, block=True):
     try:
         load_state()
         daily_reset()
+        if open_browser is None:
+            open_browser = not getattr(sys, "frozen", False)
         if port_busy():
             print(f"Dashboard zaten calisiyor: http://localhost:{PORT}")
-        else:
-            print(f"Dashboard http://localhost:{PORT} adresinde calisiyor...")
-            if HOST == "0.0.0.0":
-                print(f"LAN erisimi acik (0.0.0.0:{PORT}). Sadece guvenli agda kullanin.")
-            # Yakinda acilmis bir dashboard sekmesi varsa yenisini acma (sekme spamini onler).
-            if recent_tab_open():
-                print("Acik dashboard sekmesi bulundu, yeni sekme acilmadi.")
-            else:
-                threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
-            threading.Thread(target=cleanup_temp_sessions, daemon=True).start()
-            threading.Thread(target=watcher_loop, daemon=True).start()
-            with Server((HOST, PORT), Handler) as httpd:
+            if open_browser:
+                webbrowser.open(f"http://localhost:{PORT}")
+            return None
+        print(f"Dashboard http://localhost:{PORT} adresinde calisiyor...")
+        if HOST == "0.0.0.0":
+            print(f"LAN erisimi acik (0.0.0.0:{PORT}). Sadece guvenli agda kullanin.")
+        # Yakinda acilmis bir dashboard sekmesi varsa yenisini acma (sekme spamini onler).
+        if open_browser and recent_tab_open():
+            print("Acik dashboard sekmesi bulundu, yeni sekme acilmadi.")
+        elif open_browser:
+            threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
+        threading.Thread(target=cleanup_temp_sessions, daemon=True).start()
+        threading.Thread(target=watcher_loop, daemon=True).start()
+        httpd = Server((HOST, PORT), Handler)
+        if block:
+            with httpd:
                 try:
                     httpd.serve_forever()
                 except KeyboardInterrupt:
                     pass
+            return httpd
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        return httpd
     except Exception:
         log_crash()
         raise

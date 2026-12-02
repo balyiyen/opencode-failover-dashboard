@@ -1,15 +1,17 @@
 """Tek dosya Windows uygulamasinin giris noktasi.
 
-Bu dosya sadece PyInstaller icindir. Normal kullanimda opencode_dashboard.py
-calistirilmaya devam eder. EXE her zaman LAN modunda acilir, tarayiciyi
-kendisi baslatir ve OpenCode masaustu uygulamasi kapaliysa onu da acar.
-Kullanicinin Python veya komut satiri kurmasina gerek yoktur.
+Bu dosya PyInstaller EXE icindir. Normal kullanimda opencode_dashboard.py
+calistirilmaya devam eder. EXE her zaman LAN modunda acilir, kendi penceresini
+acar ve sistem tepsisinde calismaya devam eder.
 """
+import base64
+import io
 import os
 import subprocess
 import sys
+import threading
 
-# EXE icin varsayilan: LAN erisimi acik + tarayici otomatik acilsin.
+# EXE icin varsayilan: LAN erisimi acik.
 sys.argv = [sys.argv[0], "--lan"]
 
 
@@ -32,8 +34,107 @@ def ensure_opencode_running():
         pass
 
 
-ensure_opencode_running()
+def _tray_image():
+    import opencode_dashboard as od
+    from PIL import Image
+    data = base64.b64decode(od.APP_ICON_PNG_B64)
+    return Image.open(io.BytesIO(data)).convert("RGBA")
 
-import opencode_dashboard  # noqa: E402  (argv ustte ayarlanmali)
 
-opencode_dashboard.main()
+def run_window():
+    import opencode_dashboard as od
+
+    httpd = od.main(open_browser=False, block=False)
+    url = f"http://localhost:{od.PORT}"
+    quitting = {"v": False}
+
+    try:
+        import webview
+    except Exception:
+        # Pencere kutuphanesi yoksa tarayiciya dus.
+        import webbrowser
+        webbrowser.open(url)
+        if httpd:
+            try:
+                httpd.serve_forever()
+            except KeyboardInterrupt:
+                pass
+        return
+
+    window = webview.create_window(
+        "OpenCode Dashboard",
+        url,
+        width=1280,
+        height=820,
+        min_size=(900, 600),
+        background_color="#FAF9F7",
+    )
+
+    def show_window(icon=None, item=None):
+        try:
+            window.show()
+            window.restore()
+        except Exception:
+            pass
+
+    def quit_app(icon=None, item=None):
+        quitting["v"] = True
+        try:
+            if icon:
+                icon.stop()
+        except Exception:
+            pass
+        try:
+            window.destroy()
+        except Exception:
+            pass
+        try:
+            if httpd:
+                httpd.shutdown()
+        except Exception:
+            pass
+        os._exit(0)
+
+    def on_closing():
+        if quitting["v"]:
+            return True
+        try:
+            window.hide()
+        except Exception:
+            pass
+        return False
+
+    def on_minimized():
+        if not quitting["v"]:
+            try:
+                window.hide()
+            except Exception:
+                pass
+
+    window.events.closing += on_closing
+    window.events.minimized += on_minimized
+
+    try:
+        import pystray
+        icon = pystray.Icon(
+            "opencode-dashboard",
+            _tray_image(),
+            "OpenCode Dashboard",
+            menu=pystray.Menu(
+                pystray.MenuItem("Göster", show_window, default=True),
+                pystray.MenuItem("Çıkış", quit_app),
+            ),
+        )
+        icon.run_detached()
+    except Exception:
+        icon = None
+
+    webview.start(debug=False)
+    # Pencere kapatildiysa (destroy) cik.
+    if not quitting["v"]:
+        quit_app(icon, None)
+
+
+if __name__ == "__main__":
+    ensure_opencode_running()
+    run_window()

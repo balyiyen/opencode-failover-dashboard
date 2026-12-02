@@ -111,6 +111,8 @@ I18N = {
         "note_wrap": "Liste bitti, günlük işaretler sıfırlanıp baştan deneniyor...",
         "note_direct": "doğrudan uygulanıyor...",
         "note_dayreset": "Yeni gün: model limitleri sıfırlandı, tüm modeller limitli kabul ediliyor.",
+        "note_stopped": "İzleme durduruldu. Yeniden başlatana kadar otomatik çalışmaz.",
+        "note_resumed": "İzleme yeniden başlatıldı.",
         "active_winner": "Aktif",
     },
     "en": {
@@ -221,6 +223,8 @@ I18N = {
         "note_wrap": "List exhausted, daily marks reset and retrying from the top...",
         "note_direct": "applying directly...",
         "note_dayreset": "New day: model limits reset, all models treated as having quota.",
+        "note_stopped": "Monitoring stopped. It will not run automatically until restarted.",
+        "note_resumed": "Monitoring restarted.",
         "active_winner": "Active",
     },
 }
@@ -235,6 +239,8 @@ def clean_label(text):
 
 CSS = """
 <style>
+html{-webkit-tap-highlight-color:transparent}
+button,.oc-nav-btn,.oc-collapse-btn,.oc-fbtn,.oc-seg button{touch-action:manipulation}
 :root,[data-bs-theme="light"]{
   --tblr-primary:#ea580c;--tblr-primary-rgb:234,88,12;--tblr-primary-darken:#c2410c;--tblr-primary-lt:#fff7ed;
   --tblr-link-color:#ea580c;--tblr-link-hover-color:#c2410c;
@@ -289,7 +295,7 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .oc-seg a.on,.oc-seg button.on{background:var(--tblr-bg-surface);color:var(--tblr-body-color);box-shadow:0 1px 2px rgba(0,0,0,.07)}
 .oc-main{flex:1;min-width:0;display:flex;flex-direction:column}
 .oc-mobile-bar{display:none;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;background:var(--tblr-bg-surface);border-bottom:1px solid var(--tblr-border-color);position:sticky;top:0;z-index:45}
-.oc-backdrop{display:none;position:fixed;inset:0;background:rgba(28,25,23,.45);z-index:48}
+.oc-backdrop{display:none;position:fixed;inset:0;background:rgba(28,25,23,.45);z-index:40}
 .oc-backdrop.show{display:block}
 .oc-header{background:var(--tblr-bg-surface);border-bottom:1px solid var(--tblr-border-color);padding:18px 28px 0}
 .oc-header-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px}
@@ -483,7 +489,7 @@ function post(url,body,cb){fetch(url,{method:'POST',headers:{'Content-Type':'app
 function toggleWatch(){post('/api/watch',{},()=>location.reload());}
 function nextModel(){post('/api/next',{},()=>poll());}
 function testOne(btn){const key=btn.dataset.key,name=btn.dataset.name||key;btn.disabled=true;btn.textContent=T.testing_btn||'Testing...';showToast((T.testing_toast||'{name}').replace('{name}',name),true);post('/api/testone',{key:key},()=>setTimeout(poll,600));}
-function stopTest(){post('/api/stop',{},()=>poll());}
+function stopTest(){post('/api/stop',{},()=>location.reload());}
 ping();setTimeout(poll,400);
 let dragSrc=null;
 function initDrag(){
@@ -809,28 +815,28 @@ def render(od, lang="tr"):
               <span class="oc-brand-sub">{tr(lang, "brand_sub")}</span>
             </span>
           </a>
-          <button id="collapseBtn" class="oc-collapse-btn" aria-expanded="true" aria-label="{esc(tr(lang, 'collapse_sidebar'))}" title="{esc(tr(lang, 'collapse_sidebar'))}" onclick="toggleSidebar()">
+          <button type="button" id="collapseBtn" class="oc-collapse-btn" aria-expanded="true" aria-label="{esc(tr(lang, 'collapse_sidebar'))}" title="{esc(tr(lang, 'collapse_sidebar'))}" onclick="toggleSidebar()">
             {ICO_COLLAPSE}
           </button>
         </div>
 
         <nav class="oc-nav" aria-label="Primary">
           <div class="oc-nav-group-title">{tr(lang, "nav_group_ops")}</div>
-          <button class="oc-nav-btn active" data-nav="models" aria-current="page" title="{esc(tr(lang, 'nav_models'))}" onclick="setView('models')">
+          <button type="button" class="oc-nav-btn active" data-nav="models" aria-current="page" title="{esc(tr(lang, 'nav_models'))}" onclick="setView('models')">
             {ICO_CPU}
             <span class="oc-nav-label">{tr(lang, "nav_models")}</span>
             <span class="oc-nav-count">{len(models)}</span>
           </button>
-          <button class="oc-nav-btn" data-nav="order" title="{esc(tr(lang, 'nav_order'))}" onclick="setView('order')">
+          <button type="button" class="oc-nav-btn" data-nav="order" title="{esc(tr(lang, 'nav_order'))}" onclick="setView('order')">
             {ICO_SORT}
             <span class="oc-nav-label">{tr(lang, "nav_order")}</span>
           </button>
-          <button class="oc-nav-btn" data-nav="chats" title="{esc(tr(lang, 'nav_chats'))}" onclick="setView('chats')">
+          <button type="button" class="oc-nav-btn" data-nav="chats" title="{esc(tr(lang, 'nav_chats'))}" onclick="setView('chats')">
             {ICO_CHAT}
             <span class="oc-nav-label">{tr(lang, "nav_chats")}</span>
             <span class="oc-nav-count">{len(recent)}</span>
           </button>
-          <button class="oc-nav-btn" data-nav="history" title="{esc(tr(lang, 'nav_history'))}" onclick="setView('history')">
+          <button type="button" class="oc-nav-btn" data-nav="history" title="{esc(tr(lang, 'nav_history'))}" onclick="setView('history')">
             {ICO_HIST}
             <span class="oc-nav-label">{tr(lang, "nav_history")}</span>
             <span class="oc-nav-count">{len(failovers)}</span>
@@ -861,7 +867,7 @@ def render(od, lang="tr"):
 
       <div class="oc-main">
         <div class="oc-mobile-bar">
-          <button class="btn btn-sm btn-outline-secondary" aria-label="{esc(tr(lang, 'open_menu'))}" onclick="openDrawer(this)">{ICO_MENU}</button>
+          <button type="button" class="btn btn-sm btn-outline-secondary" aria-label="{esc(tr(lang, 'open_menu'))}" onclick="openDrawer(this)">{ICO_MENU}</button>
           <span class="fw-bold">{tr(lang, "brand")} {tr(lang, "brand_sub")}</span>
           <div class="oc-seg" role="group" aria-label="Theme">
             <button data-theme-btn="light" class="on" aria-label="{esc(tr(lang, 'theme_light'))}" onclick="setTheme('light')">{ICO_SUN}</button>

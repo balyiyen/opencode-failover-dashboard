@@ -3,12 +3,16 @@ package com.balyiyen.opencedashboard;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
+import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Menu;
 import android.view.MenuItem;
+import android.view.View;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -33,18 +37,57 @@ public class MainActivity extends Activity {
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
-        s.setLoadWithOverviewMode(true);
-        s.setUseWideViewPort(true);
-        s.setMediaPlaybackRequiresUserGesture(false);
         s.setDatabaseEnabled(true);
-        web.setWebViewClient(new WebViewClient());
+        // device-width meta etiketi dogru uygulansin; overview mode dokunma
+        // koordinatlarini kaydirip menulerin tepki vermemesine yol acabiliyor.
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(false);
+        s.setBuiltInZoomControls(false);
+        s.setSupportZoom(false);
+        s.setMediaPlaybackRequiresUserGesture(false);
+        s.setJavaScriptCanOpenWindowsAutomatically(true);
+        s.setSupportMultipleWindows(false);
+
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebChromeClient(new WebChromeClient());
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                Uri u = request.getUrl();
+                if (u == null) {
+                    return false;
+                }
+                // Panelin kendi adresi WebView icinde kalsin; digerleri tarayicida acilsin.
+                if (isSameServer(u)) {
+                    return false;
+                }
+                openExternal(u);
+                return true;
+            }
+        });
 
         String url = prefs.getString(KEY_URL, "");
         if (url.isEmpty()) {
             askUrl(DEFAULT_URL, true);
         } else {
             web.loadUrl(url);
+        }
+    }
+
+    private boolean isSameServer(Uri u) {
+        try {
+            Uri base = Uri.parse(prefs.getString(KEY_URL, DEFAULT_URL));
+            return u.getHost() != null && u.getHost().equals(base.getHost())
+                    && u.getPort() == base.getPort();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private void openExternal(Uri u) {
+        try {
+            startActivity(new Intent(Intent.ACTION_VIEW, u));
+        } catch (Exception ignored) {
         }
     }
 

@@ -26,6 +26,7 @@ build/
 *.spec
 icon_b64.txt
 *.py[cod]
+android/local.properties
 .venv/
 venv/
 probe/

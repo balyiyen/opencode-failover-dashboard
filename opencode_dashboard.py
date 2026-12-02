@@ -120,6 +120,9 @@ def localize_note(note, lang):
                        "→ " + tr(lang, "note_wrap")),
                       ("Yeni gün: model limitleri sıfırlandı, tüm modeller limitli kabul ediliyor.",
                        tr(lang, "note_dayreset")),
+                      ("İzleme durduruldu. Yeniden başlatana kadar otomatik çalışmaz.",
+                       tr(lang, "note_stopped")),
+                      ("İzleme yeniden başlatıldı.", tr(lang, "note_resumed")),
                       ("→ Liste bitti, kota işaretleri sıfırlanıp baştan deneniyor...",
                        "→ " + tr(lang, "note_wrap"))):
         out = out.replace(src, repl)
@@ -1131,6 +1134,9 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
         with state_lock:
             if state["running"]:
                 return False
+            # Durdurulduysa tekrar acilana kadar otomatik failover yapilmaz.
+            if stop_flag.is_set() and not force:
+                return False
             stop_flag.clear()
             state["running"] = True
             state["done"] = 0
@@ -1590,6 +1596,11 @@ def watcher_loop():
     last_cleanup = 0.0
     while True:
         try:
+            # Durdurulduysa (kirmizi buton) hicbir tarama/temizlik yapma.
+            # Yeniden baslatilana kadar tamamen pasif kal.
+            if stop_flag.is_set():
+                time.sleep(MEDIA_POLL_SECONDS)
+                continue
             # Kullanici mesaji gonderirken modeli ASLA otomatik degistirme.
             # Model secimi sadece gercek bir hata goruldugunde (failover) yapilir.
 
@@ -1817,6 +1828,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             with state_lock:
                 state["watch_enabled"] = bool(body.get("enabled", not state["watch_enabled"]))
                 enabled = state["watch_enabled"]
+                if enabled:
+                    # Izleme yeniden acildi: durdurma bayragini temizle.
+                    stop_flag.clear()
+                    state["note"] = "İzleme yeniden başlatıldı."
                 save_state()
             return self._json({"ok": True, "enabled": enabled})
         if self.path in ("/api/next", "/api/autotest"):
@@ -1828,8 +1843,14 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             threading.Thread(target=run_one, args=(body.get("key", ""),), daemon=True).start()
             return self._json({"ok": True})
         if self.path == "/api/stop":
+            # Kirmizi "durdur": izlemeyi kapat, calisan islemi kes.
+            # Tekrar acilana kadar hicbir otomatik tarama/failover yapilmaz.
             stop_flag.set()
-            return self._json({"ok": True})
+            with state_lock:
+                state["watch_enabled"] = False
+                state["note"] = "İzleme durduruldu. Yeniden başlatana kadar otomatik çalışmaz."
+                save_state()
+            return self._json({"ok": True, "watch_enabled": False})
         self.send_error(404)
 
     def do_GET(self):

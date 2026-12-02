@@ -58,6 +58,7 @@ MAX_SESSIONS = 25
 FAILURE_CACHE_SECONDS = 5 * 60
 QUOTA_CACHE_SECONDS = 30 * 60
 COOLDOWN_SECONDS = 15
+DAY_FMT = "%Y-%m-%d"
 
 # Saglayici gorunen adlari kodda tutulmaz; her kurulum kendi
 # OpenCode ayarindan (/api/provider) okur. Boylece yayina kisisel veri gitmez.
@@ -112,6 +113,11 @@ def localize_note(note, lang):
     out = note
     for src, repl in (("Manuel model testi", tr(lang, "note_manual")),
                       ("→ Hazır model seçiliyor...", "→ " + tr(lang, "note_ready")),
+                      ("→ doğrudan uygulanıyor...", "→ " + tr(lang, "note_direct")),
+                      ("→ Liste bitti, günlük işaretler sıfırlanıp baştan deneniyor...",
+                       "→ " + tr(lang, "note_wrap")),
+                      ("Yeni gün: model limitleri sıfırlandı, tüm modeller limitli kabul ediliyor.",
+                       tr(lang, "note_dayreset")),
                       ("→ Liste bitti, kota işaretleri sıfırlanıp baştan deneniyor...",
                        "→ " + tr(lang, "note_wrap"))):
         out = out.replace(src, repl)
@@ -156,6 +162,7 @@ state = {
     "last_good_at": "",
     "model_failures": {},
     "pending_retry": {},
+    "day": "",
 }
 state_lock = threading.Lock()
 last_tab_ping = 0
@@ -402,7 +409,7 @@ def load_state():
                   "watch_last_check", "cooldown_until", "failovers", "session_baselines",
                   "handled_errors", "tab_ping", "model_order", "buffer_key", "buffer_ready_at",
                   "pending_retry", "last_good_key", "last_good_at",
-                  "model_failures"]:
+                  "model_failures", "day"]:
             if k in d:
                 state[k] = d[k]
     except Exception as e:
@@ -607,39 +614,84 @@ def latest_error_created(msgs):
     return best
 
 
-def recent_failure(key):
-    # Sohbette yeni hata alan model, eski "çalışıyor" kaydı ezilmemiş olsa bile
-    # kısa süre hazır havuza/probe listesine girmesin.
+def today_key():
+    return datetime.now().strftime(DAY_FMT)
+
+
+def _stamp_date(value):
+    try:
+        return datetime.strptime(str(value), "%Y-%m-%d %H:%M:%S").date()
+    except Exception:
+        return None
+
+
+def daily_reset(force=False):
+    """Yeni günde limit/hata işaretlerini sıfırla.
+
+    Kural: o gün için hata/limit kaydı yoksa model yeniden "limiti var"
+    kabul edilir. Bu yüzden geçmiş güne ait hata/kota kayıtları silinir.
+    """
+    today = today_key()
+    with state_lock:
+        if state.get("running"):
+            return False
+        if not force and state.get("day") == today:
+            return False
+        state["day"] = today
+        state["results"] = {}
+        state["model_failures"] = {}
+        state["buffer_key"] = ""
+        state["buffer_ready_at"] = ""
+        state["last_good_key"] = ""
+        state["last_good_at"] = ""
+        state["note"] = "Yeni gün: model limitleri sıfırlandı, tüm modeller limitli kabul ediliyor."
+        save_state()
+    return True
+
+
+def failed_today(key):
+    """Model bugün hata/limit kaydı aldı mı?
+
+    Kayıt yoksa model "limiti var" kabul edilir; ayrı sohbette test edilmez.
+    """
+    today = today_key()
     ev = (state.get("model_failures") or {}).get(key)
-    if ev and time.time() - float(ev) < FAILURE_CACHE_SECONDS:
-        return True
-    r = state["results"].get(key)
+    if ev:
+        try:
+            if datetime.fromtimestamp(float(ev)).strftime(DAY_FMT) == today:
+                return True
+        except Exception:
+            pass
+    r = state.get("results", {}).get(key) or {}
     if not r or r.get("kind") == "ok":
         return False
-    try:
-        t = datetime.strptime(r["tested"], "%Y-%m-%d %H:%M:%S")
-        if r.get("kind") == "quota":
-            # Kota dolan model ayni gun icinde tekrar denenmesin.
-            return t.date() == datetime.now().date()
-        age = (datetime.now() - t).total_seconds()
-        return age < FAILURE_CACHE_SECONDS
-    except Exception:
-        return False
+    d = _stamp_date(r.get("tested", ""))
+    return bool(d and d.strftime(DAY_FMT) == today)
+
+
+def recent_failure(key):
+    # Günlük kural: bugün hata/limit alan model bugün tekrar seçilmez.
+    return failed_today(key)
 
 
 def mark_model_failed(model, reason=""):
-    """Yeniden gonderimde hata veren modeli kisa sure havuzdan cikar."""
+    """Yeniden gonderimde hata veren modeli bugun icin havuzdan cikar."""
     key = mkey(model)
+    reason_low = (reason or "").lower()
+    is_quota = any(x in reason_low for x in ["kota", "limit", "quota", "rate", "429", "402"])
     with state_lock:
         state.setdefault("model_failures", {})[key] = time.time()
-        r = state["results"].get(key)
-        if r and r.get("kind") == "ok":
-            r.update({
-                "kind": "other",
-                "label": "Hata",
-                "detail": (reason or "Yeniden gönderimde hata verdi")[:200],
-                "tested": stamp(),
-            })
+        prev = state["results"].get(key) or {}
+        state["results"][key] = {
+            "key": key,
+            "name": prev.get("name") or model.get("name") or model.get("id", ""),
+            "provider": model.get("providerID", ""),
+            "kind": "quota" if is_quota else "other",
+            "label": "Kota/Limite takıldı" if is_quota else "Hata",
+            "detail": (reason or "Yeniden gönderimde hata verdi")[:200],
+            "reset": prev.get("reset", ""),
+            "tested": stamp(),
+        }
         if state.get("last_good_key") == key:
             state["last_good_key"] = ""
             state["last_good_at"] = ""
@@ -1161,103 +1213,36 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
 
         winner = None
         skipped_keys = []
-        skipped_set = set()
 
-        # 0) Son 30 dk icinde calisan TUM modelleri probe yapmadan kullan.
-        #    last_good / tampon oncelikli; digerleri siralama sırasına gore.
-        #    Boylece baska bir sohbette hata alan model tampon olsa bile
-        #    havuzdaki baska bir model aninda devreye girer.
-        lg_key = state.get("last_good_key", "")
-        buf_key = state.get("buffer_key", "")
-        pref = [k for k in (lg_key, buf_key) if k]
-        ready = []
-        for idx, m in enumerate(order):
-            k = mkey(m)
-            if fresh_ok(k) and not recent_failure(k):
-                ready.append((pref.index(k) if k in pref else len(pref), idx, k, m))
-        if ready:
-            ready.sort(key=lambda x: (x[0], x[1]))
-            _, _, rk, winner = ready[0]
+        # Yeni kural: model bugün hata/limit almadıysa limiti var kabul edilir.
+        # Ayrı sohbette test etmek yerine doğrudan yarım kalan sohbete uygulanır;
+        # limiti olup olmadığı o sohbetin yanıtıyla kesinleşir.
+        for m in order:
+            if stop_flag.is_set():
+                break
+            if not recent_failure(mkey(m)):
+                winner = m
+                break
+        if winner:
             with state_lock:
                 state["done"] = 1
                 state["total"] = 1
-                state["note"] = reason + " → Hazır model seçiliyor..."
+                state["note"] = (reason + " → " + str(winner.get("name") or winner.get("id") or "")
+                                 + " doğrudan uygulanıyor...")
                 save_state()
 
-        # 2) Tampon yoksa siradaki modelleri hizli dene.
-        if not winner:
-            for retry_skipped in (False, True):
+        # Tüm adaylar bugün hata verdiyse günlük işaretleri bir kez sıfırla, baştan dene.
+        if not winner and not stop_flag.is_set() and order:
+            with state_lock:
                 for m in order:
-                    if stop_flag.is_set():
-                        break
-                    key = mkey(m)
-                    if key == buf_key and not force:
-                        continue  # tampon denendi/basarisizdi
-                    if not retry_skipped:
-                        if not force and recent_failure(key):
-                            skipped_keys.append(key)
-                            skipped_set.add(key)
-                            continue
-                    elif key not in skipped_set:
-                        continue
-                    else:
-                        prev = state["results"].get(key, {})
-                        if prev.get("kind") == "quota":
-                            continue
-                    if temp is None:
-                        temp = make_temp_session()
-                    res = test_model(m, temp)
-                    with state_lock:
-                        state["results"][res["key"]] = res
-                        state["done"] += 1
-                        save_state()
-                    if res["kind"] == "ok":
-                        winner = m
-                        with state_lock:
-                            state["buffer_key"] = mkey(m)
-                            state["buffer_ready_at"] = stamp()
-                            state["last_good_key"] = mkey(m)
-                            state["last_good_at"] = stamp()
-                            save_state()
-                        break
-                if winner or stop_flag.is_set():
-                    break
-
-        # Liste bitti, kullanilabilir model kalmadiysa: ayni gun kota isaretlerini sifirla ve bastan dene.
-        if not winner and not stop_flag.is_set():
-            quota_keys = [mkey(m) for m in order
-                          if state["results"].get(mkey(m), {}).get("kind") == "quota"]
-            if quota_keys:
-                with state_lock:
-                    for k in quota_keys:
-                        r = state["results"].get(k)
-                        if r and r.get("kind") == "quota":
-                            r["tested"] = "2000-01-01 00:00:00"
-                            r["note"] = "Gün sonu sıfırlama - tekrar denenecek"
-                    state["note"] = reason + " → Liste bitti, kota işaretleri sıfırlanıp baştan deneniyor..."
-                    save_state()
-                for m in order:
-                    if stop_flag.is_set():
-                        break
-                    key = mkey(m)
-                    if recent_failure(key):
-                        continue
-                    if temp is None:
-                        temp = make_temp_session()
-                    res = test_model(m, temp)
-                    with state_lock:
-                        state["results"][res["key"]] = res
-                        state["done"] += 1
-                        save_state()
-                    if res["kind"] == "ok":
-                        winner = m
-                        with state_lock:
-                            state["buffer_key"] = mkey(m)
-                            state["buffer_ready_at"] = stamp()
-                            state["last_good_key"] = mkey(m)
-                            state["last_good_at"] = stamp()
-                            save_state()
-                        break
+                    k = mkey(m)
+                    state["model_failures"].pop(k, None)
+                    r = state["results"].get(k)
+                    if r and r.get("kind") != "ok":
+                        state["results"].pop(k, None)
+                state["note"] = reason + " → Liste bitti, günlük işaretler sıfırlanıp baştan deneniyor..."
+                save_state()
+            winner = order[0]
 
         # Secilen modeli hem hata alan sohbete hem de o an acik olan sohbete uygula.
         # Sadece yarim/yanitsiz/basarisiz son mesaj varsa revert+resend yap.
@@ -1301,7 +1286,8 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
 
         if winner and not manual_override:
             tried = set()
-            for _attempt in range(3):
+            # Modeli sohbette dene; yanıt vermezse sıradaki adaya geç.
+            for _attempt in range(len(order) + 2):
                 if not winner:
                     break
                 tried.add(mkey(winner))
@@ -1327,6 +1313,12 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
                     if outcome:
                         applied.append(sid)
                         resent = True
+                        # Sohbette yanıt geldi: bu modelin limiti olduğu kesinleşti.
+                        with state_lock:
+                            state["results"][mkey(winner)] = make_result(
+                                winner, "ok", "Çalışıyor (limit var)",
+                                "Sohbette yanıt verdi; limiti var.")
+                            save_state()
                         break
                 if apply_model(sid, winner):
                     applied.append(sid)
@@ -1476,14 +1468,18 @@ def run_one(key, force=False):
 # --------------------------------------------------------------------------
 
 def prewarm_buffer():
-    """Siradaki 1 modeli arka planda test et; limit gelince hizli gecis icin hazir dursun."""
+    """Sıradaki modeli tampon olarak işaretle.
+
+    Günlük kurala göre model bugün hata almadıysa "limiti var" kabul edilir;
+    bu yüzden ayrı sohbette test edilmez. Tampon yalnızca sıradaki tercih
+    edilen adayı gösterir.
+    """
     if state["running"]:
         return
     try:
         models = get_models()
         if not models:
             return
-        # Mevcut modeli belirle
         ref = {}
         sid = get_primary_session()
         if sid:
@@ -1495,51 +1491,14 @@ def prewarm_buffer():
                 ref = {"providerID": p, "id": i}
 
         cands = candidates_for(models, ref) if ref.get("id") else ordered_models(models)
-        # Hazir havuzu buyut: taze "ok" modelleri gec, ilk test edilmemis adayi
-        # probe et. Tum adaylar hazirsa ilkini tampon olarak isaretle ve cik.
-        # (Tek bir tampon baska sohbette hata verirse yetersiz kalabilir.)
-        target = None
-        ready = []
-        for m in cands:
-            k = mkey(m)
-            if fresh_ok(k) and not recent_failure(k):
-                ready.append(m)
-                continue
-            if not recent_failure(k):
-                target = m
-                break
-        if target is None:
-            if ready:
-                with state_lock:
-                    state["buffer_key"] = mkey(ready[0])
-                    state["buffer_ready_at"] = stamp()
-                    if not state.get("last_good_key"):
-                        state["last_good_key"] = mkey(ready[0])
-                        state["last_good_at"] = stamp()
-                    save_state()
-            return
-
-        # Hizli probe: temp session, kisa bekleme
-        temp = None
-        try:
-            temp = make_temp_session()
-            res = test_model_quiet(target, temp)
-        finally:
-            if temp:
-                drop_session(temp)
-
+        target = next((m for m in cands if not recent_failure(mkey(m))), None)
         with state_lock:
-            state["results"][res["key"]] = res
-            if res["kind"] == "ok":
-                state["buffer_key"] = res["key"]
+            if target:
+                state["buffer_key"] = mkey(target)
                 state["buffer_ready_at"] = stamp()
-                state["last_good_key"] = res["key"]
-                state["last_good_at"] = stamp()
-            else:
-                # Bu model olmadiysa buffer'i temizle; sonraki dongude digerine bakilir
-                if state.get("buffer_key") == res["key"]:
-                    state["buffer_key"] = ""
-                    state["buffer_ready_at"] = ""
+                if not state.get("last_good_key"):
+                    state["last_good_key"] = mkey(target)
+                    state["last_good_at"] = stamp()
             save_state()
     except Exception:
         pass
@@ -1604,30 +1563,20 @@ def test_model_quiet(model, sid):
 
 
 def maybe_prewarm():
+    """Sıradaki adayı tampon olarak işaretle (ayrı sohbette test etmeden)."""
     global last_prewarm_at
     now = time.time()
     if now - last_prewarm_at < 45:
         return
     if state.get("running"):
         return
-    # Aktif model haric en az 2 taze calisan model hazirsa atla. Aktif modeli
-    # saymak yaniltir: o model zaten hata veren sohbette kullanilamaz.
-    cur = state.get("watch_model", "")
-    with state_lock:
-        ready_count = sum(1 for k in list(state["results"]) if k != cur and fresh_ok(k))
-    if ready_count >= 2:
-        return
     if not prewarm_lock.acquire(blocking=False):
         return
     last_prewarm_at = now
-
-    def _run():
-        try:
-            prewarm_buffer()
-        finally:
-            prewarm_lock.release()
-
-    threading.Thread(target=_run, daemon=True).start()
+    try:
+        prewarm_buffer()
+    finally:
+        prewarm_lock.release()
 
 
 # --------------------------------------------------------------------------
@@ -1652,6 +1601,7 @@ def watcher_loop():
                 time.sleep(MEDIA_POLL_SECONDS)
                 continue
             last_full = time.time()
+            daily_reset()
             if state["watch_enabled"] and not state["running"]:
                 with state_lock:
                     state["watch_last_check"] = stamp()
@@ -1964,6 +1914,7 @@ def log_crash():
 def main():
     try:
         load_state()
+        daily_reset()
         if port_busy():
             print(f"Dashboard zaten calisiyor: http://localhost:{PORT}")
         else:

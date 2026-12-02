@@ -14,12 +14,12 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 
 ## ✨ Özellikler
 
-- 🔁 **Otomatik failover** – tüm son sohbetleri izler. Bir model hata verince, sizin belirlediğiniz sıradaki model boş bir oturumda test edilir ve hataya düşen sohbete uygulanır (modeli elle seçmiş olsanız bile). Gönderim öncesi veya hata yokken modeliniz değiştirilmez.
+- 🔁 **Otomatik failover** – tüm son sohbetleri izler. Bir modelin kotası/limiti dolunca, o gün hata vermemiş sıradaki model boş bir oturumda test edilmeden doğrudan hataya düşen sohbete uygulanır (modeli elle seçmiş olsanız bile). Modelin limiti olup olmadığı o sohbetin yanıtıyla kesinleşir. Gönderim öncesi veya hata yokken modeliniz değiştirilmez.
 - 📨 **Gerçek yeniden deneme, kopya değil** – kota/limit hatasında yanıtlanmamış son kullanıcı mesajı geri alınır (revert) ve yeni modelle yeniden gönderilir. Tamamlanmış mesajlar asla tekrar gönderilmez. Failover sürerken siz daha yeni bir mesaj gönderdiyseniz eski mesaj tekrar gönderilmez.
 - 🖼️ **Medyaya duyarlı failover** – hata alan mesajda fotoğraf, ses veya video eki varsa sıradaki model yalnızca medya destekleyenlerden seçilir. Gönder tuşuna basmadan önce modeliniz değiştirilmez; önce manuel seçtiğiniz model denenir.
 - 🏷️ **Kalite puanları** – her modelde 0–100 arası tahmini kodlama kalite puanı gösterilir. Failover sırasını sürükle-bırak ile değiştirebilirsiniz.
-- 🧠 **Kota hafızası** – kotaya takılan model o gün boyunca tekrar denenmez. Liste tamamen biterse kota işaretleri bir kez sıfırlanıp baştan denenir.
-- ⚡ **Hazır yedek havuzu** – son 30 dk içinde çalışan modeller probe yapılmadan anında kullanılır; ikinci yedek arka planda hazırlanır. Hata taraması ~3 sn'de bir çalışır; cooldown diğer sohbetlerdeki yeni hataları bekletmez.
+- 🧠 **Günlük kota sıfırlama** – hata/limit kayıtları güne bağlıdır: o gün için kayıt yoksa tüm modeller yeniden "limiti var" kabul edilir. O gün hata veren model atlanır; liste tamamen biterse günlük işaretler bir kez sıfırlanıp baştan denenir.
+- ⚡ **Anında sıradaki model** – o gün hata kaydı olmayan model "limiti var" kabul edilir ve ayrı sohbette test edilmeden doğrudan uygulanır. Hata taraması ~3 sn'de bir çalışır; cooldown diğer sohbetlerdeki yeni hataları bekletmez.
 - 🌐 **TR / EN arayüz** – panelin en üstündeki 🇹🇷/🇬🇧 butonları tüm görünür metinleri değiştirir; tercihiniz tarayıcıda saklanır. Hata etiketleri (kota, rate limit, API anahtarı, erişim, model yok, sunucu hatası, zaman aşımı) sade ve seçili dilde gösterilir.
 - 🔎 **Arama ve akıllı filtre** – model veya sohbet arayın; sadece ücretsiz/medya destekleyen modelleri gösterin. 📊 Üstteki KPI şeridi ve geçiş zaman çizelgesi durumu bir bakışta verir.
 - 📱 **Mobil düzen** – telefonda sekmeli gezinme, ▲/▼ veya ☰ ile sıralama, büyük dokunma alanları. 🌙/☀️ tema seçici ve kısa bildirimler (toast) de var; tercihler tarayıcıda saklanır.

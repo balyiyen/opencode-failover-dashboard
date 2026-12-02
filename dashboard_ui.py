@@ -103,7 +103,9 @@ I18N = {
         "score_note": "Puanlar kodlama/vibecoding odaklı tahmini kalite puanıdır (HumanEval, MMLU, GSM8K ve LM Arena eğilimleri).",
         "note_manual": "Manuel model testi",
         "note_ready": "Hazır model seçiliyor...",
-        "note_wrap": "Liste bitti, kota işaretleri sıfırlanıp baştan deneniyor...",
+        "note_wrap": "Liste bitti, günlük işaretler sıfırlanıp baştan deneniyor...",
+        "note_direct": "doğrudan uygulanıyor...",
+        "note_dayreset": "Yeni gün: model limitleri sıfırlandı, tüm modeller limitli kabul ediliyor.",
         "active_winner": "Aktif",
     },
     "en": {
@@ -206,7 +208,9 @@ I18N = {
         "score_note": "Scores are estimated coding/vibecoding quality (HumanEval, MMLU, GSM8K and LM Arena trends).",
         "note_manual": "Manual model test",
         "note_ready": "Selecting a ready model...",
-        "note_wrap": "List exhausted, quota marks reset and retrying from the top...",
+        "note_wrap": "List exhausted, daily marks reset and retrying from the top...",
+        "note_direct": "applying directly...",
+        "note_dayreset": "New day: model limits reset, all models treated as having quota.",
         "active_winner": "Active",
     },
 }

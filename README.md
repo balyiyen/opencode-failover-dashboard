@@ -18,10 +18,11 @@ OpenCode server and never sends your data to a third-party service.
 
 ## ✨ Features
 
-- 🔁 **Automatic failover** – watches every recent chat. When a model fails, the
-  next model in your order is tested in a throwaway session and applied to the
-  chat that failed (even if you picked the model manually). Your model is never
-  changed before sending or when there is no error.
+- 🔁 **Automatic failover** – watches every recent chat. When a model hits a
+  quota/limit, the next model that has not failed today is applied directly to
+  the chat that failed (even if you picked the model manually); no separate test
+  chat is opened. The chat's response confirms whether that model has quota.
+  Your model is never changed before sending or when there is no error.
 - 📨 **Real retry, not a duplicate** – on a quota/limit error the last
   *unanswered* user message is reverted and re-sent with the new model.
   Completed messages are never re-sent. If you send a newer message while a
@@ -32,11 +33,12 @@ OpenCode server and never sends your data to a third-party service.
   first.
 - 🏷️ **Quality scores** – each model shows an estimated 0–100 coding quality score.
   Drag and drop to change the failover order.
-- 🧠 **Quota memory** – a model that hit its quota is skipped for the rest of
-  the day. If the whole list is exhausted, the quota marks are reset once and
-  the list is tried again.
-- ⚡ **Ready-model pool** – models verified in the last 30 minutes are reused
-  without a probe; a second backup is prepared in the background. Errors are
+- 🧠 **Daily quota reset** – failure/quota marks are day-scoped: with no record
+  for the current day, every model is treated as having quota again. A model
+  that failed today is skipped; if the whole list is exhausted, today's marks
+  are reset once and the list is tried again.
+- ⚡ **Instant next model** – models without a failure record today are assumed
+  available and applied directly, without a probe in a separate chat. Errors are
   scanned about every 3 seconds and a cooldown never delays a new error in
   another chat.
 - 🌐 **TR / EN interface** – 🇹🇷/🇬🇧 buttons at the top of the dashboard switch

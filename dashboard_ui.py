@@ -96,10 +96,26 @@ I18N = {
         "footer": "OpenCode Dashboard · {models} model · {providers} sağlayıcı · {ok} çalışan · {quota} kota dolu · {chats} sohbet",
         "telegram": "Telegram kanalı",
         "update_check": "Güncellemeyi kontrol et",
+        "update_menu": "Güncelleme",
         "update_checking": "Güncelleme kontrol ediliyor...",
         "update_latest": "Güncelsiniz: v{v}",
         "update_available": "Yeni sürüm var: v{latest} (mevcut: v{current})",
         "update_error": "Güncelleme kontrolü başarısız: {err}",
+        "update_title": "Yazılım güncelleme",
+        "update_current": "Mevcut sürüm",
+        "update_latest_v": "Son sürüm",
+        "update_now": "Tek tıkla güncelle ve yeniden başlat",
+        "update_dl_exe": "EXE indir",
+        "update_dl_apk": "APK indir",
+        "update_downloading": "İndiriliyor... %{p}",
+        "update_installing": "Kuruluyor, uygulama yeniden başlatılıyor...",
+        "update_available_hint": "Yeni sürüm hazır (v{latest}). Tek tıkla indirip kurulacak ve uygulama yeniden başlatılacak.",
+        "update_web_hint": "Tarayıcıdan otomatik kurulum yapılamaz. Aşağıdaki dosyayı indirip eskisinin üzerine yazın.",
+        "update_failed": "Güncelleme başarısız: {err}",
+        "update_err_no_asset": "İndirilebilir güncelleme dosyası bulunamadı.",
+        "update_err_not_exe": "Bu sürümden otomatik güncelleme yapılamaz; dosyayı elle indirin.",
+        "update_err_already_running": "Güncelleme zaten sürüyor.",
+        "update_ok_toast": "Güncelleme başlatıldı; indirilince uygulama yeniden başlayacak.",
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
         "stale_close": "Sekmeyi kapat",
@@ -208,10 +224,26 @@ I18N = {
         "footer": "OpenCode Dashboard · {models} models · {providers} providers · {ok} working · {quota} quota full · {chats} chats",
         "telegram": "Telegram channel",
         "update_check": "Check for updates",
+        "update_menu": "Update",
         "update_checking": "Checking for updates...",
         "update_latest": "You're up to date: v{v}",
         "update_available": "Update available: v{latest} (current: v{current})",
         "update_error": "Update check failed: {err}",
+        "update_title": "Software update",
+        "update_current": "Current version",
+        "update_latest_v": "Latest version",
+        "update_now": "Update and restart in one click",
+        "update_dl_exe": "Download EXE",
+        "update_dl_apk": "Download APK",
+        "update_downloading": "Downloading... {p}%",
+        "update_installing": "Installing, the app is restarting...",
+        "update_available_hint": "A new version is ready (v{latest}). It will be downloaded, installed and the app restarted in one click.",
+        "update_web_hint": "Auto-install isn't available from the browser. Download the file below and replace the old one.",
+        "update_failed": "Update failed: {err}",
+        "update_err_no_asset": "No downloadable update file was found.",
+        "update_err_not_exe": "Auto-update isn't available from this build; download the file manually.",
+        "update_err_already_running": "An update is already running.",
+        "update_ok_toast": "Update started; the app will restart once the download finishes.",
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
         "stale_close": "Close tab",
@@ -356,6 +388,9 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .oc-modal-box{background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);border-radius:8px;padding:22px;max-width:360px;width:100%;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.18)}
 .oc-modal-box img{width:200px;height:200px;background:#fff;border:1px solid var(--tblr-border-color);border-radius:6px;padding:8px}
 .oc-modal-box code{display:block;background:var(--tblr-bg-surface-secondary);border:1px solid var(--tblr-border-color);border-radius:6px;padding:8px;margin:12px 0;font-size:12px;word-break:break-all}
+.oc-update-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--tblr-border-color);font-size:13px}
+.oc-update-row:last-of-type{border-bottom:0}
+.oc-update-row b{font-family:var(--oc-mono,monospace);font-weight:600}
 #toast{position:fixed;right:20px;bottom:20px;z-index:1080;max-width:min(380px,calc(100vw - 32px));background:#1c1917;color:#fafaf9;border-radius:7px;padding:12px 40px 12px 14px;font-size:13px;box-shadow:0 14px 34px rgba(0,0,0,.22);transform:translateY(16px);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
 [data-bs-theme="dark"] #toast{background:#f4f4f5;color:#18181b}
 #toast.show{transform:translateY(0);opacity:1;pointer-events:auto}
@@ -429,6 +464,7 @@ function openPhone(trigger){_phoneTrigger=trigger||document.activeElement;const 
 function closePhone(){const m=document.getElementById('phoneModal');if(m)m.classList.remove('show');if(_phoneTrigger&&_phoneTrigger.focus)_phoneTrigger.focus();}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
+    if(document.getElementById('updateModal')?.classList.contains('show'))closeUpdate();
     if(document.getElementById('phoneModal')?.classList.contains('show'))closePhone();
     if(document.getElementById('ocSidebar')?.classList.contains('open'))closeDrawer();
   }
@@ -540,22 +576,96 @@ document.addEventListener('DOMContentLoaded',()=>{
 });
 
 
-function checkUpdate(){
-  var b=document.getElementById('updBtn');
-  if(b){ b.disabled=true; b.textContent=T.update_checking; }
-  fetch('/api/update-check').then(function(r){ return r.json(); }).then(function(d){
-    if(b){ b.disabled=false; b.textContent=T.update_check; }
-    if(!d.ok){ showToast(T.update_error.replace('{err}', d.error||'')); return; }
-    if(d.has_update){
-      showToast(T.update_available.replace('{latest}', d.latest||'').replace('{current}', d.current||''));
-      if(d.url){ window.open(d.url, '_blank'); }
-    } else {
-      showToast(T.update_latest.replace('{v}', d.current||d.latest||''));
+var _updTimer=null;
+function updEl(id){return document.getElementById(id);}
+function setUpdMsg(txt){var e=updEl('updMsg');if(e)e.textContent=txt||'';}
+function openUpdate(){
+  var m=updEl('updateModal');if(!m)return;
+  m.classList.add('show');
+  var c=updEl('updCurrent');if(c)c.textContent='v'+(T.app_version||'');
+  checkUpdate(true);
+}
+function closeUpdate(){
+  var m=updEl('updateModal');if(m)m.classList.remove('show');
+  if(_updTimer){clearTimeout(_updTimer);_updTimer=null;}
+}
+function showUpdProgress(show,val){
+  var w=updEl('updProgressWrap'),b=updEl('updProgress');
+  if(w)w.style.display=show?'':'none';
+  if(b&&val!=null)b.style.width=val+'%';
+}
+function renderUpdate(d){
+  var cur=updEl('updCurrent');if(cur)cur.textContent='v'+(d.current||'');
+  var lat=updEl('updLatest');if(lat)lat.textContent=d.latest?('v'+d.latest):'—';
+  var apply=updEl('updApplyBtn'),dlE=updEl('updDlExe'),dlA=updEl('updDlApk');
+  showUpdProgress(false);
+  if(apply){apply.style.display='none';apply.disabled=false;}
+  if(dlE)dlE.style.display='none';
+  if(dlA)dlA.style.display='none';
+  if(!d.ok){setUpdMsg(T.update_error.replace('{err}',d.error||''));return;}
+  if(d.has_update){
+    var isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+    if(d.is_exe&&!isMobile){
+      if(apply)apply.style.display='';
+      setUpdMsg(T.update_available_hint.replace('{latest}',d.latest||'').replace('{current}',d.current||''));
+    }else{
+      if(d.exe_url&&dlE){dlE.href=d.exe_url;dlE.style.display='';}
+      if(d.apk_url&&dlA){dlA.href=d.apk_url;dlA.style.display='';}
+      setUpdMsg(T.update_web_hint);
     }
+  }else{
+    setUpdMsg(T.update_latest.replace('{v}',d.latest||d.current||''));
+  }
+}
+function checkUpdate(silent){
+  var b=updEl('updBtn');if(b)b.disabled=true;
+  if(!silent)setUpdMsg(T.update_checking);
+  else setUpdMsg(T.update_checking);
+  fetch('/api/update-check').then(function(r){return r.json();}).then(function(d){
+    if(b)b.disabled=false;
+    renderUpdate(d);
+    if(!d.ok){showToast(T.update_error.replace('{err}',d.error||''));return;}
+    if(!silent&&!d.has_update)showToast(T.update_latest.replace('{v}',d.current||d.latest||''));
   }).catch(function(e){
-    if(b){ b.disabled=false; b.textContent=T.update_check; }
-    showToast(T.update_error.replace('{err}', String(e)));
+    if(b)b.disabled=false;
+    setUpdMsg(T.update_error.replace('{err}',String(e)));
   });
+}
+function runUpdate(){
+  var apply=updEl('updApplyBtn');if(apply)apply.disabled=true;
+  setUpdMsg(T.update_downloading.replace('{p}','0'));
+  showUpdProgress(true,0);
+  fetch('/api/update-apply',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})
+  .then(function(r){return r.json();}).then(function(d){
+    if(!d.ok){
+      var e=d.error||'';
+      var msg=(e==='not_exe'?T.update_err_not_exe:(e==='no_asset'?T.update_err_no_asset:(e==='already_running'?T.update_err_already_running:T.update_failed.replace('{err}',e))));
+      setUpdMsg(msg);showUpdProgress(false);if(apply)apply.disabled=false;return;
+    }
+    showToast(T.update_ok_toast);
+    pollUpdate();
+  }).catch(function(e){
+    setUpdMsg(T.update_failed.replace('{err}',String(e)));
+    showUpdProgress(false);if(apply)apply.disabled=false;
+  });
+}
+function pollUpdate(){
+  fetch('/api/status?lang='+LANG).then(function(r){return r.json();}).then(function(d){
+    var u=d.update||{};
+    if(u.downloading||u.status==='downloading'||u.status==='installing'){
+      showUpdProgress(true,u.progress||0);
+      setUpdMsg(u.status==='installing'?T.update_installing:T.update_downloading.replace('{p}',String(u.progress||0)));
+      _updTimer=setTimeout(pollUpdate,800);
+      return;
+    }
+    if(u.status==='update_error'){
+      showUpdProgress(false);
+      setUpdMsg(T.update_failed.replace('{err}',u.error||''));
+      _updTimer=null;
+      return;
+    }
+    _updTimer=null;
+  }).catch(function(){_updTimer=setTimeout(pollUpdate,1500);});
 }
 """
 
@@ -788,9 +898,14 @@ def render(od, lang="tr"):
                  if qr_ok else "")
     js_strings = {k: tr(lang, k) for k in ("stale_title", "stale_desc", "stale_close",
                                            "last_op", "order_saved", "order_default", "close", "copied",
-                                           "testing_btn", "testing_toast", "update_check",
+                                           "testing_btn", "testing_toast", "update_check", "update_menu",
                                            "update_checking", "update_latest", "update_available",
-                                           "update_error")}
+                                           "update_error", "update_title", "update_current", "update_latest_v",
+                                           "update_now", "update_dl_exe", "update_dl_apk", "update_downloading",
+                                           "update_installing", "update_available_hint", "update_web_hint",
+                                           "update_failed", "update_err_no_asset", "update_err_not_exe",
+                                           "update_err_already_running", "update_ok_toast")}
+    js_strings["app_version"] = APP_VERSION
 
     html = f"""<!DOCTYPE html><html lang="{lang}" data-bs-theme="light"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1000,10 +1115,28 @@ def render(od, lang="tr"):
         <footer class="oc-footer">
           <span>{tr(lang, "footer", models=len(models), providers=len(grouped), ok=counts.get('ok',0), quota=counts.get('quota',0), chats=len(recent))} · {tr(lang, "no_api_before_error")} · v{APP_VERSION}</span>
           <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-sm btn-outline-secondary" id="updBtn" onclick="checkUpdate()">{ICO_SYNC}{tr(lang, "update_check")}</button>
+            <button class="btn btn-sm btn-outline-secondary" id="updBtn" onclick="openUpdate()">{ICO_SYNC}{tr(lang, "update_menu")}</button>
             <a class="btn btn-sm btn-outline-secondary" href="{TELEGRAM_URL}" target="_blank" rel="noopener">{ICO_TG}{tr(lang, "telegram")}</a>
           </div>
         </footer>
+      </div>
+    </div>
+
+    <div id="updateModal" class="oc-modal" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" onclick="if(event.target===this)closeUpdate()">
+      <div class="oc-modal-box" style="text-align:left;max-width:440px">
+        <h2 id="updateModalTitle" class="h3 mb-1">{tr(lang, "update_title")}</h2>
+        <div class="oc-update-row"><span>{tr(lang, "update_current")}</span><b id="updCurrent">v{APP_VERSION}</b></div>
+        <div class="oc-update-row"><span>{tr(lang, "update_latest_v")}</span><b id="updLatest">—</b></div>
+        <div id="updProgressWrap" style="display:none;margin:12px 0">
+          <div class="progress" style="height:8px"><div id="updProgress" class="progress-bar" style="width:0%"></div></div>
+        </div>
+        <p id="updMsg" class="small text-secondary" style="margin:12px 0 14px"></p>
+        <div class="d-flex gap-2 justify-content-center flex-wrap">
+          <button id="updApplyBtn" type="button" class="btn btn-primary btn-sm" style="display:none" onclick="runUpdate()">{tr(lang, "update_now")}</button>
+          <a id="updDlExe" class="btn btn-outline-secondary btn-sm" style="display:none" target="_blank" rel="noopener">{tr(lang, "update_dl_exe")}</a>
+          <a id="updDlApk" class="btn btn-outline-secondary btn-sm" style="display:none" target="_blank" rel="noopener">{tr(lang, "update_dl_apk")}</a>
+          <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeUpdate()">{tr(lang, "close")}</button>
+        </div>
       </div>
     </div>
 

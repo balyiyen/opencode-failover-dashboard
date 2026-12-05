@@ -269,11 +269,14 @@ def clean_label(text):
     return _EMOJI_PREFIX_RE.sub("", str(text or "")).strip()
 
 
+THEME_INIT_JS = """<script>(function(){try{var t=localStorage.getItem('ocd_theme');if(t!=='light'&&t!=='dark'){t=(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}document.documentElement.setAttribute('data-bs-theme',t);}catch(e){}})();</script>"""
+
 CSS = """
 <style>
 html{-webkit-tap-highlight-color:transparent}
 button,.oc-nav-btn,.oc-collapse-btn,.oc-fbtn,.oc-seg button{touch-action:manipulation}
 :root,[data-bs-theme="light"]{
+  margin-left:0;margin-right:0;
   --tblr-primary:#ea580c;--tblr-primary-rgb:234,88,12;--tblr-primary-darken:#c2410c;--tblr-primary-lt:#fff7ed;
   --tblr-link-color:#ea580c;--tblr-link-hover-color:#c2410c;
   --tblr-body-bg:#f6f5f2;--tblr-bg-surface:#ffffff;--tblr-bg-surface-secondary:#faf9f7;--tblr-bg-surface-tertiary:#f1efe9;
@@ -422,16 +425,26 @@ function setLang(l){try{localStorage.setItem('ocd_lang',l);}catch(e){}document.d
   else if(saved&&saved!==LANG&&(saved==='tr'||saved==='en')){location.replace('?lang='+saved);}
   else{document.documentElement.lang=LANG;}
 })();
-function setTheme(th){
-  try{localStorage.setItem('ocd_theme',th);}catch(e){}
+function _systemTheme(){try{return (window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';}catch(e){return 'light';}}
+function _savedTheme(){try{var t=localStorage.getItem('ocd_theme');return (t==='light'||t==='dark')?t:null;}catch(e){return null;}}
+function _applyThemeAttr(th){
   document.documentElement.setAttribute('data-bs-theme',th);
   document.querySelectorAll('[data-theme-btn]').forEach(b=>b.classList.toggle('on',b.dataset.themeBtn===th));
 }
+function setTheme(th,persist){
+  if(th!=='light'&&th!=='dark')return;
+  if(persist!==false){try{localStorage.setItem('ocd_theme',th);}catch(e){}}
+  _applyThemeAttr(th);
+}
 (function applyTheme(){
-  let th='light';
-  try{th=localStorage.getItem('ocd_theme')||'light';}catch(e){}
-  if(th!=='light'&&th!=='dark')th='light';
-  setTheme(th);
+  _applyThemeAttr(_savedTheme()||_systemTheme());
+  // Kullanici manuel secim yapmadiysa sistem temasini canli takip et.
+  try{
+    var mq=window.matchMedia('(prefers-color-scheme: dark)');
+    var onChange=function(){if(!_savedTheme())_applyThemeAttr(_systemTheme());};
+    if(mq.addEventListener)mq.addEventListener('change',onChange);
+    else if(mq.addListener)mq.addListener(onChange);
+  }catch(e){}
 })();
 function setView(name){
   document.querySelectorAll('.oc-view').forEach(v=>v.classList.toggle('active',v.dataset.view===name));
@@ -709,7 +722,7 @@ def render(od, lang="tr"):
     qr_png = od.qr_png
     lan_url = od.lan_url
     TELEGRAM_URL = od.TELEGRAM_URL
-    APP_VERSION = getattr(od, "APP_VERSION", "1.2.0")
+    APP_VERSION = getattr(od, "pretty_version", lambda v: v)(getattr(od, "APP_VERSION", "1.2.0"))
 
     lang = lang if lang in LANGS else "tr"
     try:
@@ -917,6 +930,7 @@ def render(od, lang="tr"):
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/core@1.2.0/dist/css/tabler.min.css">
     {CSS}
+    {THEME_INIT_JS}
     </head>
     <body>
     <div id="ocShell" class="oc-shell">

@@ -119,6 +119,7 @@ I18N = {
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
         "stale_close": "Sekmeyi kapat",
+        "stale_reload": "Yeniden yükle",
         "order_saved": "Sıralama kaydedildi",
         "order_default": "Varsayılan sıralama yüklendi",
         "score_note": "Puanlar kodlama/vibecoding odaklı tahmini kalite puanıdır (HumanEval, MMLU, GSM8K ve LM Arena eğilimleri).",
@@ -247,6 +248,7 @@ I18N = {
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
         "stale_close": "Close tab",
+        "stale_reload": "Reload",
         "order_saved": "Order saved",
         "order_default": "Default order restored",
         "score_note": "Scores are estimated coding/vibecoding quality (HumanEval, MMLU, GSM8K and LM Arena trends).",
@@ -394,6 +396,16 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .oc-update-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--tblr-border-color);font-size:13px}
 .oc-update-row:last-of-type{border-bottom:0}
 .oc-update-row b{font-family:var(--oc-mono,monospace);font-weight:600}
+.oc-stale-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--tblr-body-bg);color:var(--tblr-body-color)}
+.oc-stale-box{width:100%;max-width:430px;background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);border-radius:10px;padding:30px 26px;text-align:center;box-shadow:0 18px 44px rgba(0,0,0,.16)}
+.oc-stale-icon{width:46px;height:46px;margin:0 auto 14px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--oc-accent-soft);color:var(--oc-accent);border:1px solid var(--oc-accent-border)}
+.oc-stale-box h2{margin:0 0 8px;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.oc-stale-box p{margin:0 auto 22px;max-width:330px;font-size:13.5px;line-height:1.6;color:var(--tblr-secondary-color)}
+.oc-stale-actions{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap}
+.oc-stale-btn{display:inline-flex;align-items:center;justify-content:center;min-height:38px;padding:0 18px;border:1px solid var(--oc-accent);border-radius:6px;background:var(--oc-accent);color:#fff;font:inherit;font-size:13.5px;font-weight:600;cursor:pointer;transition:background .12s,border-color .12s}
+.oc-stale-btn:hover{background:var(--tblr-primary-darken);border-color:var(--tblr-primary-darken)}
+.oc-stale-btn.ghost{background:transparent;border-color:var(--tblr-border-color);color:var(--tblr-body-color)}
+.oc-stale-btn.ghost:hover{background:var(--tblr-bg-surface-tertiary);border-color:var(--tblr-border-color)}
 #toast{position:fixed;right:20px;bottom:20px;z-index:1080;max-width:min(380px,calc(100vw - 32px));background:#1c1917;color:#fafaf9;border-radius:7px;padding:12px 40px 12px 14px;font-size:13px;box-shadow:0 14px 34px rgba(0,0,0,.22);transform:translateY(16px);opacity:0;pointer-events:none;transition:transform .2s ease,opacity .2s ease}
 [data-bs-theme="dark"] #toast{background:#f4f4f5;color:#18181b}
 #toast.show{transform:translateY(0);opacity:1;pointer-events:auto}
@@ -503,13 +515,37 @@ function copyPhoneUrl(btn){
 }
 function markStale(){
   if(stale)return; stale=true;try{window.open('','_self');window.close();}catch(e){}
-  setTimeout(()=>{document.body.innerHTML='<div style="height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--tblr-body-bg);color:var(--tblr-body-color)"><div class="card" style="max-width:420px"><div class="card-body text-center p-4"><h2 class="h3 mb-2">'+T.stale_title+'</h2><p class="text-secondary mb-3">'+T.stale_desc+'</p><button class="btn btn-primary" onclick="window.close()">'+T.stale_close+'</button></div></div></div>';},300);
+  setTimeout(()=>{
+    const icon='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="13" height="10" rx="2"/><rect x="9" y="10" width="13" height="10" rx="2"/></svg>';
+    document.body.innerHTML='<div class="oc-stale-wrap"><div class="oc-stale-box">'
+      +'<div class="oc-stale-icon">'+icon+'</div>'
+      +'<h2>'+T.stale_title+'</h2>'
+      +'<p>'+T.stale_desc+'</p>'
+      +'<div class="oc-stale-actions">'
+      +'<button type="button" class="oc-stale-btn" onclick="window.close()">'+T.stale_close+'</button>'
+      +'<button type="button" class="oc-stale-btn ghost" onclick="location.reload()">'+T.stale_reload+'</button>'
+      +'</div></div></div>';
+  },300);
+  // Diger sekme kapanirsa bu sekme otomatik geri gelsin.
+  (function recover(){
+    if(!stale)return;
+    fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:TAB_ID})})
+      .then(r=>r.json()).then(d=>{ if(d.active){ location.reload(); return; } setTimeout(recover,5000); })
+      .catch(()=>setTimeout(recover,6000));
+  })();
 }
 function ping(){fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:TAB_ID})}).then(r=>r.json()).then(d=>{if(!d.active){markStale();return;}setTimeout(ping,4000);}).catch(()=>setTimeout(ping,6000));}
 function poll(){
   if(stale)return;
   fetch('/api/status?lang='+LANG).then(r=>r.json()).then(d=>{
     const t=document.getElementById('tstate'),b=document.getElementById('bar');
+    const wb=document.getElementById('watchBadge'),wbtn=document.getElementById('watchBtn');
+    if(wb&&typeof d.watch_enabled!=='undefined'){
+      const on=!!d.watch_enabled;
+      wb.className='oc-status '+(on?'ok':'info');
+      wb.innerHTML='<span class="sdot"></span>'+(on?T.watch_active_badge:T.watch_off_badge);
+      if(wbtn)wbtn.textContent=on?T.watch_off:T.watch_on;
+    }
     if(d.running){
       if(t){t.style.color='var(--oc-accent-ink)';t.style.fontWeight='600';t.textContent=(d.note||'')+' — '+d.done+'/'+d.total+' — '+(d.current||'');}
       if(b)b.style.width=(d.total?(d.done/d.total*100):0)+'%';
@@ -914,16 +950,17 @@ def render(od, lang="tr"):
     else:
         q_body = f'<div class="card-body text-secondary small">{tr(lang, "quota_empty")}</div>'
 
-    watch_status = (f'<span class="oc-status ok"><span class="sdot"></span>{tr(lang, "watch_active_badge")}</span>'
+    watch_status = (f'<span id="watchBadge" class="oc-status ok"><span class="sdot"></span>{tr(lang, "watch_active_badge")}</span>'
                     if watching else
-                    f'<span class="oc-status info"><span class="sdot"></span>{tr(lang, "watch_off_badge")}</span>')
+                    f'<span id="watchBadge" class="oc-status info"><span class="sdot"></span>{tr(lang, "watch_off_badge")}</span>')
     watch_btn = tr(lang, "watch_off") if watching else tr(lang, "watch_on")
     note_text = clean_label(localize_note(note, lang)) or tr(lang, "idle_note")
     last_switch = esc((failovers[-1].get("time") if failovers else "") or tr(lang, "no_switch"))
     qr_ok = qr_png(lan_url()) is not None
     phone_btn = (f'<button class="btn btn-sm btn-outline-secondary" onclick="openPhone(this)">{ICO_QR}{tr(lang, "phone_open")}</button>'
                  if qr_ok else "")
-    js_strings = {k: tr(lang, k) for k in ("stale_title", "stale_desc", "stale_close",
+    js_strings = {k: tr(lang, k) for k in ("stale_title", "stale_desc", "stale_close", "stale_reload",
+                                           "watch_active_badge", "watch_off_badge", "watch_on", "watch_off",
                                            "last_op", "order_saved", "order_default", "close", "copied",
                                            "testing_btn", "testing_toast", "update_check", "update_menu",
                                            "update_checking", "update_latest", "update_available",
@@ -1031,7 +1068,7 @@ def render(od, lang="tr"):
             </div>
             <div class="d-flex align-items-center gap-2 flex-wrap">
               <button class="btn btn-primary btn-sm" onclick="nextModel()">{ICO_NEXT}{tr(lang, "next_model")}</button>
-              <button class="btn btn-outline-secondary btn-sm" onclick="toggleWatch()">{watch_btn}</button>
+              <button id="watchBtn" class="btn btn-outline-secondary btn-sm" onclick="toggleWatch()">{watch_btn}</button>
               <button class="btn btn-outline-danger btn-sm" onclick="stopTest()">{tr(lang, "stop")}</button>
               {phone_btn}
             </div>

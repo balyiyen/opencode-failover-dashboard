@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.4.0"
+APP_VERSION = "1.4.1"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -204,29 +204,45 @@ state_lock = threading.Lock()
 last_tab_ping = 0
 _last_ping_save = 0
 
-# Ayni anda tek bir dashboard sekmesi "aktif" olur; digerleri eski sayilir.
+# Ayni anda her cihazda tek bir dashboard sekmesi "aktif" olur; ayni cihazdaki
+# digerleri eski sayilir. Baska cihazlar (telefon) bu uyariyi tetiklemez.
 TAB_TTL = 25
 tabs_lock = threading.Lock()
-tabs = {}
-active_tab = None
+tabs = {}              # sekme id -> son gorulme
+tab_devices = {}       # sekme id -> cihaz (istemci IP)
+active_by_device = {}  # cihaz -> o cihazdaki aktif sekme
 
 
-def register_ping(tid):
-    """Sekme kalp atisi. Ilk gelen yeni sekme aktif olur, eskiler pasiflesir."""
-    global active_tab, last_tab_ping, _last_ping_save
+def _is_local_device(device):
+    d = (device or "").lower()
+    return d in ("127.0.0.1", "::1", "localhost") or d.startswith("::ffff:127.")
+
+
+def register_ping(tid, device=""):
+    """Sekme kalp atisi. Uyari yalnizca ayni cihazdaki ikinci sekmeye verilir."""
+    global last_tab_ping, _last_ping_save
     now = time.time()
     tid = (tid or "")[:80]
+    device = (device or "")[:80]
     with tabs_lock:
         for k, v in list(tabs.items()):
             if now - v > TAB_TTL:
                 tabs.pop(k, None)
+                tab_devices.pop(k, None)
+        for dev, t in list(active_by_device.items()):
+            if t not in tabs:
+                active_by_device.pop(dev, None)
         if not tid:
-            return {"active": True, "peers": len(tabs)}
-        if tid not in tabs:
-            active_tab = tid
+            return {"active": True, "peers": 0}
+        if tid not in tabs or active_by_device.get(device) not in tabs:
+            active_by_device[device] = tid
         tabs[tid] = now
-        active = (active_tab == tid)
-        peers = max(0, len(tabs) - 1)
+        tab_devices[tid] = device
+        active = (active_by_device.get(device) == tid)
+        peers = sum(1 for k in tabs if k != tid and tab_devices.get(k) == device)
+    # Telefon gibi uzak cihazlar "yakinda sekme acildi" kaydini etkilemesin.
+    if not _is_local_device(device):
+        return {"active": active, "peers": peers}
     was_zero = state.get("tab_ping", 0) == 0
     last_tab_ping = now
     with state_lock:
@@ -1968,7 +1984,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 threading.Thread(target=cb, daemon=True).start()
             return self._json({"ok": bool(cb)})
         if self.path == "/api/ping":
-            return self._json(register_ping(body.get("id", "")))
+            return self._json(register_ping(body.get("id", ""), self.client_address[0]))
         if self.path == "/api/modelorder":
             new_order = body.get("order", [])
             if isinstance(new_order, list):
@@ -1988,7 +2004,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 if enabled:
                     # Izleme yeniden acildi: durdurma bayragini temizle.
                     stop_flag.clear()
-                    state["note"] = "İzleme yeniden başlatıldı."
+                    # Durum zaten ustteki "Izleme" rozetinde yaziyor; notu tekrarlama.
+                    state["note"] = ""
                 save_state()
             return self._json({"ok": True, "enabled": enabled})
         if self.path in ("/api/next", "/api/autotest"):
@@ -2005,7 +2022,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             stop_flag.set()
             with state_lock:
                 state["watch_enabled"] = False
-                state["note"] = "İzleme durduruldu. Yeniden başlatana kadar otomatik çalışmaz."
+                # Durum zaten ustteki "Izleme" rozetinde yaziyor; notu tekrarlama.
+                state["note"] = ""
                 save_state()
             return self._json({"ok": True, "watch_enabled": False})
         if self.path == "/api/update-check":

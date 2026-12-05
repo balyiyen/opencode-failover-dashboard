@@ -11,6 +11,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 
@@ -92,6 +93,43 @@ def _tray_image():
     from PIL import Image
     data = base64.b64decode(od.APP_ICON_PNG_B64)
     return Image.open(io.BytesIO(data)).convert("RGBA")
+
+
+def _tray_frame(base, kind, t):
+    """Tepsi animasyon karesi. kind: 'stop' | 'play', t: 0..1."""
+    from PIL import Image, ImageDraw
+    img = base.resize((64, 64), Image.LANCZOS)
+    d = ImageDraw.Draw(img)
+    cx = cy = 47
+    r = int(12 + 5 * t)
+    color = (220, 38, 38, 255) if kind == "stop" else (22, 163, 74, 255)
+    d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=color,
+              outline=(255, 255, 255, 255), width=3)
+    s = int(5 + 3 * t)
+    if kind == "stop":
+        d.rounded_rectangle((cx - s, cy - s, cx + s, cy + s), radius=2,
+                            fill=(255, 255, 255, 255))
+    else:
+        d.polygon([(cx - s + 1, cy - s), (cx + s + 1, cy), (cx - s + 1, cy + s)],
+                  fill=(255, 255, 255, 255))
+    return img
+
+
+def _animate_tray(icon, base, kind, after, frames=7, delay=0.045):
+    def run():
+        for i in range(frames):
+            t = i / max(1, frames - 1)
+            try:
+                icon.icon = _tray_frame(base, kind, t)
+            except Exception:
+                pass
+            time.sleep(delay)
+        try:
+            after()
+        except Exception:
+            pass
+
+    threading.Thread(target=run, daemon=True).start()
 
 
 def run_window():
@@ -227,9 +265,19 @@ def run_window():
     def show_window(icon=None, item=None):
         try:
             window.show()
-            window.restore()
         except Exception:
             pass
+        try:
+            # Son normal konumu geri yukle; maximize/kapla modunu koru.
+            if not idle["maximized"]:
+                x, y, w, h = load_geometry()
+                if sane_geometry(x, y, w, h):
+                    window.move(x, y)
+                    window.resize(w, h)
+        except Exception:
+            pass
+        idle["hidden"] = False
+        arm_idle()
 
     def quit_app(icon=None, item=None):
         save_geometry()
@@ -296,18 +344,98 @@ def run_window():
     # Ikinci kez acilista var olan pencereyi one getirmek icin kanca.
     od.SHOW_CALLBACK = show_window
 
+    import urllib.request
+
+    tray = {"icon": None, "base": None, "busy": False, "enabled": True}
+
+    def _api(path, body=None):
+        data = json.dumps(body or {}).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{od.PORT}{path}", data=data, method="POST",
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return json.loads(r.read() or b"{}")
+
+    def _watch_enabled():
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{od.PORT}/api/status", timeout=3) as r:
+            return bool(json.loads(r.read() or b"{}").get("watch_enabled"))
+
+    def _apply_tray(enabled):
+        tray["enabled"] = enabled
+        icon = tray["icon"]
+        if icon is None:
+            return
+        try:
+            icon.icon = (tray["base"] if enabled
+                         else _tray_frame(tray["base"], "stop", 1.0))
+            icon.title = ("OpenCode Dashboard" if enabled else
+                          "OpenCode Dashboard - \u0130zleme durduruldu")
+        except Exception:
+            pass
+
+    def toggle_watch(icon=None, item=None):
+        """Tepsi simgesine tiklayinca izlemeyi durdur/baslat (animasyonlu).
+
+        Animasyon hemen baslar; sunucu cagrisi paralel calisir (hizli tepki).
+        """
+        if tray["busy"] or tray["icon"] is None:
+            return
+        tray["busy"] = True
+        target = not tray["enabled"]
+
+        def api_call():
+            try:
+                if target:
+                    _api("/api/watch", {"enabled": True})
+                else:
+                    _api("/api/stop")
+            except Exception:
+                pass
+
+        threading.Thread(target=api_call, daemon=True).start()
+
+        def done():
+            _apply_tray(target)
+            tray["busy"] = False
+
+        _animate_tray(tray["icon"], tray["base"],
+                      "play" if target else "stop", done)
+
+    def toggle_label(item):
+        return "Ba\u015flat" if not tray["enabled"] else "Durdur"
+
     try:
         import pystray
+        base = _tray_image()
+        tray["base"] = base
         icon = pystray.Icon(
             "opencode-dashboard",
-            _tray_image(),
+            base,
             "OpenCode Dashboard",
             menu=pystray.Menu(
-                pystray.MenuItem("Göster", show_window, default=True),
+                pystray.MenuItem(toggle_label, toggle_watch, default=True),
+                pystray.MenuItem("Göster", show_window),
                 pystray.MenuItem("Çıkış", quit_app),
             ),
         )
+        tray["icon"] = icon
         icon.run_detached()
+
+        # Simgeyi gercek izleme durumuyla senkron tut (panelden durdurulunca da).
+        def sync_loop():
+            while not quitting["v"]:
+                time.sleep(3)
+                if tray["busy"] or tray["icon"] is None:
+                    continue
+                try:
+                    enabled = _watch_enabled()
+                except Exception:
+                    continue
+                if enabled != tray["enabled"]:
+                    _apply_tray(enabled)
+
+        threading.Thread(target=sync_loop, daemon=True).start()
     except Exception:
         icon = None
 

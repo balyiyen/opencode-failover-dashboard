@@ -1,6 +1,7 @@
 # --- kisisel durum / oturum verisi (ASLA yayina girmez) ---
 test_state.json
 test_state*.json
+window_geometry.json
 test_state.json.bak
 out.txt
 *.log

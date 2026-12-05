@@ -18,6 +18,9 @@ import urllib.parse
 from datetime import datetime
 from html import escape as _html_escape
 
+# Arka planda calisan konsol komutlari icin pencere acilmasini engelle.
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
 
 def esc(value):
     """HTML'e basilan dinamik metinleri kacir (sohbet basligi, hata metni vb.)."""
@@ -87,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.3.1"
+APP_VERSION = "1.4.0"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -145,6 +148,8 @@ def localize_note(note, lang):
 BASE_URL = None
 PASSWORD = None
 finish_signal = False
+# EXE penceresi: ikinci kez acilista mevcut pencereyi one getirmek icin kanca.
+SHOW_CALLBACK = None
 stop_flag = threading.Event()
 operation_lock = threading.Lock()
 prewarm_lock = threading.Lock()
@@ -241,7 +246,8 @@ def discover_base():
     if BASE_URL:
         return BASE_URL
     try:
-        out = subprocess.run([CLI, "service", "status"], capture_output=True, text=True, timeout=10).stdout
+        out = subprocess.run([CLI, "service", "status"], capture_output=True, text=True,
+                             timeout=10, creationflags=NO_WINDOW).stdout
         m = re.search(r"https?://127\.0\.0\.1:\d+", out)
         BASE_URL = m.group(0) if m else "http://127.0.0.1:28894"
     except Exception:
@@ -1858,8 +1864,11 @@ def _download_and_replace(url):
             'del "%~f0"\r\n'
         )
     flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
-             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0))
-    subprocess.Popen(["cmd", "/c", bat], creationflags=flags, close_fds=True)
+             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | NO_WINDOW)
+    si = subprocess.STARTUPINFO()
+    si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+    si.wShowWindow = 0  # SW_HIDE
+    subprocess.Popen(["cmd", "/c", bat], creationflags=flags, startupinfo=si, close_fds=True)
     with state_lock:
         save_state()
     threading.Timer(0.6, lambda: os._exit(0)).start()
@@ -1953,6 +1962,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             body = json.loads(self.rfile.read(length) or b"{}")
         except Exception:
             body = {}
+        if self.path == "/api/show":
+            cb = SHOW_CALLBACK
+            if cb:
+                threading.Thread(target=cb, daemon=True).start()
+            return self._json({"ok": bool(cb)})
         if self.path == "/api/ping":
             return self._json(register_ping(body.get("id", "")))
         if self.path == "/api/modelorder":

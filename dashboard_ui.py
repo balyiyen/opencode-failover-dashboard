@@ -446,6 +446,20 @@ function setTheme(th,persist){
     else if(mq.addListener)mq.addListener(onChange);
   }catch(e){}
 })();
+// EXE: her tıklamayı Python'a bildir; 15 sn tıklama olmazsa pencere kapla moduna gecer.
+(function initIdlePing(){
+  if(window.__ocdIdleBound)return;
+  var tries=0;
+  function bind(){
+    if(window.pywebview&&window.pywebview.api&&window.pywebview.api.activity){
+      window.__ocdIdleBound=true;
+      function ping(){try{window.pywebview.api.activity();}catch(e){}}
+      document.addEventListener('click',ping,true);
+      ping();
+    }else if(++tries<40){setTimeout(bind,250);}
+  }
+  bind();
+})();
 function setView(name){
   document.querySelectorAll('.oc-view').forEach(v=>v.classList.toggle('active',v.dataset.view===name));
   document.querySelectorAll('[data-nav]').forEach(b=>{

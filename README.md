@@ -50,7 +50,17 @@ OpenCode server and never sends your data to a third-party service.
   readable at a glance.
 - 📱 **Mobile layout** – tabbed navigation on phones, ▲/▼ or ☰ reordering with
   large touch targets. 🌙/☀️ theme switcher and short toast notifications are
-  included; preferences are stored in the browser.
+  included; preferences are stored in the browser. The dashboard follows the
+  system theme by default; a manual choice persists across restarts.
+- 🪟 **Desktop window and tray** – the EXE opens its own window. Closing it keeps
+  the app running in the system tray while monitoring continues; only tray →
+  **Exit** quits. It reopens at its last position, fills the screen after
+  15 seconds without a click (taskbar stays visible), and background commands
+  never flash a console window.
+- 🚀 **Starts with Windows** – the EXE adds itself to the Windows startup list.
+  You can disable it any time from Task Manager → Startup and the app respects
+  that choice. Launching it a second time just brings the existing window to
+  the front instead of opening another one.
 - 📱 **Phone/LAN access (optional)** – start with `--lan` to open the dashboard
   from another device on your network.
 - 📦 **No extra dependencies** – Python standard library only.
@@ -81,8 +91,9 @@ could be ported, but that is not supported out of the box.
 ### 🖱️ One-click Windows (EXE)
 
 Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Dashboard.exe) and **double-click it**. No Python,
-terminal, or dependencies are needed: it opens the browser itself, starts
+terminal, or dependencies are needed: it opens its own window, starts
 OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
+Closing the window leaves the app running in the tray; use tray → **Exit** to quit.
 
 To rebuild from source: `python -m PyInstaller --onefile --noconsole --name "OpenCode Dashboard" --icon docs/app_icon.ico dashboard_app.py`.
 

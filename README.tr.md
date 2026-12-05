@@ -22,7 +22,9 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 - ⚡ **Anında sıradaki model** – o gün hata kaydı olmayan model "limiti var" kabul edilir ve ayrı sohbette test edilmeden doğrudan uygulanır. Hata taraması ~3 sn'de bir çalışır; cooldown diğer sohbetlerdeki yeni hataları bekletmez.
 - 🌐 **TR / EN arayüz** – panelin en üstündeki 🇹🇷/🇬🇧 butonları tüm görünür metinleri değiştirir; tercihiniz tarayıcıda saklanır. Hata etiketleri (kota, rate limit, API anahtarı, erişim, model yok, sunucu hatası, zaman aşımı) sade ve seçili dilde gösterilir.
 - 🔎 **Arama ve akıllı filtre** – model veya sohbet arayın; sadece ücretsiz/medya destekleyen modelleri gösterin. 📊 Üstteki KPI şeridi ve geçiş zaman çizelgesi durumu bir bakışta verir.
-- 📱 **Mobil düzen** – telefonda sekmeli gezinme, ▲/▼ veya ☰ ile sıralama, büyük dokunma alanları. 🌙/☀️ tema seçici ve kısa bildirimler (toast) de var; tercihler tarayıcıda saklanır.
+- 📱 **Mobil düzen** – telefonda sekmeli gezinme, ▲/▼ veya ☰ ile sıralama, büyük dokunma alanları. 🌙/☀️ tema seçici ve kısa bildirimler (toast) de var; tercihler tarayıcıda saklanır. Panel varsayılan olarak sistem temasını izler; elle seçilen tema kapatıp açınca korunur.
+- 🪟 **Masaüstü penceresi ve tepsi** – EXE kendi penceresini açar. Pencere kapatılınca uygulama sistem tepsisinde çalışmaya devam eder ve izleme sürer; yalnızca tepsi → **Çıkış** tamamen kapatır. Pencere son konumunda açılır, 15 saniye tıklama olmazsa ekranı kaplar (görev çubuğu görünür kalır) ve arka plan komutları konsol penceresi açmaz.
+- 🚀 **Windows ile başlar** – EXE kendini Windows başlangıç listesine ekler. Görev Yöneticisi → Başlangıç'tan istediğiniz zaman devre dışı bırakabilirsiniz; uygulama bu seçime saygı duyar. İkinci kez açılırsa yeni pencere açmaz, mevcut pencereyi öne getirir.
 - 📱 **Telefon/LAN erişimi (isteğe bağlı)** – `--lan` ile başlatınca panelden ağınızdaki başka cihazlar da açabilir.
 - 📦 **Ek bağımlılık yok** – yalnızca Python standart kütüphanesi.
 - 🔄 **Tek tıkla güncelleme** – panelin altındaki **Güncelleme** düğmesi sürümü denetler. Windows EXE'de yeni sürüm varsa tek tıkla indirilir, eskisinin üzerine yazılır ve uygulama yeniden başlar; tarayıcı/APK'da indirme bağlantıları gösterilir.
@@ -49,7 +51,7 @@ Yollar ve süreç yönetimi Windows'a özeldir. Çekirdek API mantığı taşın
 
 ### 🖱️ Tek tıkla Windows (EXE)
 
-[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Dashboard.exe) dosyasını indirip **çift tıklayın**. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel tarayıcıyı kendisi açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur.
+[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Dashboard.exe) dosyasını indirip **çift tıklayın**. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
 
 Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller --onefile --noconsole --name "OpenCode Dashboard" --icon docs/app_icon.ico dashboard_app.py`.
 

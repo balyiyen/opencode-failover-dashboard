@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.5.0"
+APP_VERSION = "1.5.1"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -476,6 +476,31 @@ def load_state():
                     state["update"][k] = upd[k]
     except Exception as e:
         print("okuma hatasi:", e)
+
+
+def consume_update_marker():
+    """Guncellemeden sonra ilk acilista 'guncellendi' bildirimini bir kez goster.
+
+    Isaret dosyasi yalnizca beklenen surum gercekten acilirsa bildirime donusur;
+    geri alma olursa sessizce silinir (yanlis "guncellendi" demeyiz).
+    """
+    path = os.path.join(APP_DIR, "update_pending.json")
+    if not os.path.exists(path):
+        return
+    to = ""
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            to = str((json.load(f) or {}).get("to") or "")
+    except Exception:
+        to = ""
+    try:
+        os.remove(path)
+    except Exception:
+        pass
+    if to and pretty_version(APP_VERSION) == pretty_version(to):
+        with state_lock:
+            state.setdefault("update", {})["just_updated"] = pretty_version(to)
+            save_state()
 
 
 # --------------------------------------------------------------------------
@@ -1850,7 +1875,12 @@ def check_update():
 
 
 def _download_and_replace(url, latest=""):
-    """Yeni EXE'yi indir, degistirip yeniden baslatan bir batch yaz ve cik."""
+    """Yeni EXE'yi indir, degistirip yeniden baslatan bir batch yaz ve cik.
+
+    Batch yeni surumu baslattiktan sonra panelin ayaga kalkmasini bekler;
+    kalkmazsa bir kez daha dener, yine olmazsa eski EXE'ye geri doner. Boylece
+    bozuk/engellenen bir acilis uygulamayi calismaz halde birakmaz.
+    """
     target = sys.executable
     tmp_dir = os.path.join(os.environ.get("TEMP", APP_DIR), "OpenCodeDashboardUpdate")
     os.makedirs(tmp_dir, exist_ok=True)
@@ -1872,23 +1902,58 @@ def _download_and_replace(url, latest=""):
         raise RuntimeError("download_incomplete")
     if got < MIN_UPDATE_BYTES:
         raise RuntimeError("download_too_small")
+    with open(new_exe, "rb") as f:
+        if f.read(2) != b"MZ":
+            raise RuntimeError("download_bad_file")
     with state_lock:
         state["update"]["status"] = "installing"
         state["update"]["progress"] = 100
         save_state()
+    try:
+        # Yeni surum basariyla acilirsa "guncellendi" bildirimi gosterilir.
+        with open(os.path.join(APP_DIR, "update_pending.json"), "w", encoding="utf-8") as f:
+            json.dump({"to": pretty_version(latest)}, f)
+    except Exception:
+        pass
     bat = os.path.join(tmp_dir, "update.bat")
-    with open(bat, "w", encoding="utf-8") as f:
-        f.write(
-            "@echo off\r\n"
-            "chcp 65001 >nul\r\n"
-            "timeout /t 2 /nobreak >nul\r\n"
-            f'taskkill /f /im "{os.path.basename(target)}" >nul 2>&1\r\n'
-            "timeout /t 1 /nobreak >nul\r\n"
-            f'copy /y "{target}" "{target}.bak" >nul 2>&1\r\n'
-            f'copy /y "{new_exe}" "{target}" >nul 2>&1\r\n'
-            f'start "" "{target}"\r\n'
-            'del "%~f0"\r\n'
-        )
+    name = os.path.basename(target)
+    health = ("powershell -NoProfile -ExecutionPolicy Bypass -Command "
+              "\"try{(Invoke-WebRequest 'http://127.0.0.1:%d/api/status' "
+              "-UseBasicParsing -TimeoutSec 4)|Out-Null;exit 0}catch{exit 1}\"" % PORT)
+    lines = [
+        "@echo off",
+        "chcp 65001 >nul",
+        "timeout /t 2 /nobreak >nul",
+        f'taskkill /f /im "{name}" >nul 2>&1',
+        "timeout /t 1 /nobreak >nul",
+        f'copy /y "{target}" "{target}.bak" >nul 2>&1',
+        f'copy /y "{new_exe}" "{target}" >nul 2>&1',
+        f'for %%A in ("{new_exe}") do set "SRCSZ=%%~zA"',
+        f'for %%A in ("{target}") do set "DSTSZ=%%~zA"',
+        'if not "%SRCSZ%"=="%DSTSZ%" goto rollback',
+        f'start "" "{target}"',
+        "timeout /t 15 /nobreak >nul",
+        health,
+        "if errorlevel 1 goto retry",
+        "goto done",
+        ":retry",
+        f'taskkill /f /im "{name}" >nul 2>&1',
+        "timeout /t 2 /nobreak >nul",
+        f'start "" "{target}"',
+        "timeout /t 15 /nobreak >nul",
+        health,
+        "if errorlevel 1 goto rollback",
+        "goto done",
+        ":rollback",
+        f'taskkill /f /im "{name}" >nul 2>&1',
+        "timeout /t 2 /nobreak >nul",
+        f'copy /y "{target}.bak" "{target}" >nul 2>&1',
+        f'start "" "{target}"',
+        ":done",
+        'del "%~f0"',
+    ]
+    with open(bat, "w", encoding="utf-8", newline="") as f:
+        f.write("\r\n".join(lines) + "\r\n")
     flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
              | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | NO_WINDOW)
     si = subprocess.STARTUPINFO()
@@ -1896,9 +1961,8 @@ def _download_and_replace(url, latest=""):
     si.wShowWindow = 0  # SW_HIDE
     subprocess.Popen(["cmd", "/c", bat], creationflags=flags, startupinfo=si, close_fds=True)
     with state_lock:
-        # Yeni surec acilinca "guncellendi" bildirimi gosterebilsin.
-        state["update"]["just_updated"] = latest or ""
         state["update"]["downloading"] = False
+        state["update"]["just_updated"] = ""
         save_state()
     threading.Timer(0.6, lambda: os._exit(0)).start()
 
@@ -2220,6 +2284,7 @@ def log_crash():
 def main(open_browser=None, block=True):
     try:
         load_state()
+        consume_update_marker()
         daily_reset()
         if open_browser is None:
             open_browser = not getattr(sys, "frozen", False)

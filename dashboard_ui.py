@@ -116,6 +116,13 @@ I18N = {
         "update_err_not_exe": "Bu sürümden otomatik güncelleme yapılamaz; dosyayı elle indirin.",
         "update_err_already_running": "Güncelleme zaten sürüyor.",
         "update_ok_toast": "Güncelleme başlatıldı; indirilince uygulama yeniden başlayacak.",
+        "update_auto_label": "Otomatik güncelle",
+        "update_auto_hint": "Yeni sürüm çıkınca arka planda indirilip kurulur; uygulama kendini yeniden başlatır.",
+        "update_auto_on": "Otomatik güncelleme açık.",
+        "update_auto_off": "Otomatik güncelleme kapalı.",
+        "update_auto_downloading": "Otomatik güncelleme: v{latest} indiriliyor…",
+        "update_auto_installing": "Güncelleme kuruluyor, uygulama yeniden başlıyor…",
+        "update_auto_done": "Güncellendi: v{v}",
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
         "stale_close": "Sekmeyi kapat",
@@ -245,6 +252,13 @@ I18N = {
         "update_err_not_exe": "Auto-update isn't available from this build; download the file manually.",
         "update_err_already_running": "An update is already running.",
         "update_ok_toast": "Update started; the app will restart once the download finishes.",
+        "update_auto_label": "Auto-update",
+        "update_auto_hint": "New versions download and install in the background; the app restarts itself.",
+        "update_auto_on": "Auto-update is on.",
+        "update_auto_off": "Auto-update is off.",
+        "update_auto_downloading": "Auto-update: downloading v{latest}…",
+        "update_auto_installing": "Installing the update, the app is restarting…",
+        "update_auto_done": "Updated: v{v}",
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
         "stale_close": "Close tab",
@@ -535,6 +549,22 @@ function markStale(){
   })();
 }
 function ping(){fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:TAB_ID})}).then(r=>r.json()).then(d=>{if(!d.active){markStale();return;}setTimeout(ping,4000);}).catch(()=>setTimeout(ping,6000));}
+let _updSeen='';
+function handleUpdate(u){
+  if(!u)return;
+  var st=u.status||'';
+  if(st==='downloading'&&_updSeen!=='downloading'){
+    _updSeen='downloading';
+    showToast(T.update_auto_downloading.replace('{latest}',u.latest||T.app_version||''));
+  }else if(st==='installing'&&_updSeen!=='installing'){
+    _updSeen='installing';
+    showToast(T.update_auto_installing);
+  }else if(u.just_updated&&_updSeen!=='done'){
+    _updSeen='done';
+    showToast(T.update_auto_done.replace('{v}',u.just_updated));
+    fetch('/api/update-ack',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).catch(function(){});
+  }
+}
 function poll(){
   if(stale)return;
   fetch('/api/status?lang='+LANG).then(r=>r.json()).then(d=>{
@@ -546,6 +576,7 @@ function poll(){
       wb.innerHTML='<span class="sdot"></span>'+(on?T.watch_active_badge:T.watch_off_badge);
       if(wbtn)wbtn.textContent=on?T.watch_off:T.watch_on;
     }
+    handleUpdate(d.update||{});
     if(d.running){
       if(t){t.style.color='var(--oc-accent-ink)';t.style.fontWeight='600';t.textContent=(d.note||'')+' — '+d.done+'/'+d.total+' — '+(d.current||'');}
       if(b)b.style.width=(d.total?(d.done/d.total*100):0)+'%';
@@ -646,7 +677,19 @@ function openUpdate(){
   var m=updEl('updateModal');if(!m)return;
   m.classList.add('show');
   var c=updEl('updCurrent');if(c)c.textContent='v'+(T.app_version||'');
+  syncAutoBox();
   checkUpdate(true);
+}
+function syncAutoBox(){
+  fetch('/api/status?lang='+LANG).then(function(r){return r.json();}).then(function(d){
+    var a=updEl('updAuto');var u=d.update||{};
+    if(a)a.checked=(u.auto!==false);
+  }).catch(function(){});
+}
+function setAutoUpdate(on){
+  fetch('/api/update-settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({auto:!!on})})
+  .then(function(r){return r.json();}).then(function(d){if(d.ok)showToast(on?T.update_auto_on:T.update_auto_off);})
+  .catch(function(){});
 }
 function closeUpdate(){
   var m=updEl('updateModal');if(m)m.classList.remove('show');
@@ -968,7 +1011,10 @@ def render(od, lang="tr"):
                                            "update_now", "update_dl_exe", "update_dl_apk", "update_downloading",
                                            "update_installing", "update_available_hint", "update_web_hint",
                                            "update_failed", "update_err_no_asset", "update_err_not_exe",
-                                           "update_err_already_running", "update_ok_toast")}
+                                           "update_err_already_running", "update_ok_toast",
+                                           "update_auto_label", "update_auto_hint", "update_auto_on",
+                                           "update_auto_off", "update_auto_downloading",
+                                           "update_auto_installing", "update_auto_done")}
     js_strings["app_version"] = APP_VERSION
 
     html = f"""<!DOCTYPE html><html lang="{lang}" data-bs-theme="light"><head><meta charset="UTF-8">
@@ -1192,6 +1238,11 @@ def render(od, lang="tr"):
         <h2 id="updateModalTitle" class="h3 mb-1">{tr(lang, "update_title")}</h2>
         <div class="oc-update-row"><span>{tr(lang, "update_current")}</span><b id="updCurrent">v{APP_VERSION}</b></div>
         <div class="oc-update-row"><span>{tr(lang, "update_latest_v")}</span><b id="updLatest">—</b></div>
+        <div class="form-check form-switch mt-3 mb-0">
+          <input class="form-check-input" type="checkbox" id="updAuto" checked onchange="setAutoUpdate(this.checked)">
+          <label class="form-check-label small" for="updAuto">{tr(lang, "update_auto_label")}</label>
+        </div>
+        <p class="small text-secondary" style="margin:4px 0 10px">{tr(lang, "update_auto_hint")}</p>
         <div id="updProgressWrap" style="display:none;margin:12px 0">
           <div class="progress" style="height:8px"><div id="updProgress" class="progress-bar" style="width:0%"></div></div>
         </div>

@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.4.1"
+APP_VERSION = "1.5.0"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -198,6 +198,9 @@ state = {
         "is_exe": False,
         "error": "",
         "finished": "",
+        "auto": True,
+        "just_updated": "",
+        "checked_at": 0,
     },
 }
 state_lock = threading.Lock()
@@ -465,6 +468,12 @@ def load_state():
                   "model_failures", "day"]:
             if k in d:
                 state[k] = d[k]
+        # Guncelleme tercihi ve "yeni surume gecildi" bilgisi yeniden baslatmada korunur.
+        upd = d.get("update")
+        if isinstance(upd, dict):
+            for k in ("auto", "just_updated"):
+                if k in upd:
+                    state["update"][k] = upd[k]
     except Exception as e:
         print("okuma hatasi:", e)
 
@@ -1833,13 +1842,14 @@ def check_update():
         u["apk_url"] = res.get("apk_url", "")
         u["is_exe"] = res.get("is_exe", False)
         u["error"] = res.get("error", "")
+        u["checked_at"] = time.time()
         u["status"] = ("update_available" if res.get("has_update")
                        else ("update_latest" if res.get("ok") else "update_error"))
         save_state()
     return res
 
 
-def _download_and_replace(url):
+def _download_and_replace(url, latest=""):
     """Yeni EXE'yi indir, degistirip yeniden baslatan bir batch yaz ve cik."""
     target = sys.executable
     tmp_dir = os.path.join(os.environ.get("TEMP", APP_DIR), "OpenCodeDashboardUpdate")
@@ -1886,6 +1896,9 @@ def _download_and_replace(url):
     si.wShowWindow = 0  # SW_HIDE
     subprocess.Popen(["cmd", "/c", bat], creationflags=flags, startupinfo=si, close_fds=True)
     with state_lock:
+        # Yeni surec acilinca "guncellendi" bildirimi gosterebilsin.
+        state["update"]["just_updated"] = latest or ""
+        state["update"]["downloading"] = False
         save_state()
     threading.Timer(0.6, lambda: os._exit(0)).start()
 
@@ -1905,11 +1918,13 @@ def start_update():
         u["progress"] = 0
         u["status"] = "downloading"
         u["error"] = ""
+        u["just_updated"] = ""
+        latest = u.get("latest", "")
         save_state()
 
     def _worker():
         try:
-            _download_and_replace(exe_url)
+            _download_and_replace(exe_url, latest)
         except Exception as e:
             with state_lock:
                 state["update"]["downloading"] = False
@@ -1919,6 +1934,46 @@ def start_update():
 
     threading.Thread(target=_worker, daemon=True).start()
     return {"ok": True, "status": "downloading"}
+
+
+AUTO_UPDATE_FIRST_DELAY = 20
+AUTO_UPDATE_INTERVAL = 6 * 3600
+
+
+def _auto_update_enabled():
+    with state_lock:
+        return bool(state.get("update", {}).get("auto", True))
+
+
+def auto_update_loop():
+    """EXE surumunde yeni surumu arka planda indirip sessizce kurar.
+
+    Kullanici guncelleme ile ugrasmaz: indirme kurulum durumu panelde/tepside
+    kisa bildirim olarak gorunur ve uygulama yeni surumle yeniden baslar.
+    Failover calisirken uygulama kapatilmaz; is bittikten sonra denenir.
+    """
+    time.sleep(AUTO_UPDATE_FIRST_DELAY)
+    while True:
+        try:
+            if not (getattr(sys, "frozen", False) and os.name == "nt"):
+                return
+            if not _auto_update_enabled():
+                time.sleep(600)
+                continue
+            with state_lock:
+                busy = bool(state.get("running") or
+                            state.get("update", {}).get("downloading"))
+            if busy:
+                time.sleep(120)
+                continue
+            res = check_update()
+            if res.get("has_update") and res.get("exe_url"):
+                out = start_update()
+                if out.get("ok"):
+                    return
+        except Exception:
+            pass
+        time.sleep(AUTO_UPDATE_INTERVAL)
 
 
 def db_quota_errors():
@@ -2032,6 +2087,19 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             return self._json(check_update())
         if self.path == "/api/update-apply":
             return self._json(start_update())
+        if self.path == "/api/update-settings":
+            with state_lock:
+                u = state.setdefault("update", {})
+                if "auto" in body:
+                    u["auto"] = bool(body.get("auto"))
+                save_state()
+                auto = u.get("auto", True)
+            return self._json({"ok": True, "auto": auto})
+        if self.path == "/api/update-ack":
+            with state_lock:
+                state.setdefault("update", {})["just_updated"] = ""
+                save_state()
+            return self._json({"ok": True})
         self.send_error(404)
 
     def do_GET(self):
@@ -2170,6 +2238,7 @@ def main(open_browser=None, block=True):
             threading.Timer(1.0, lambda: webbrowser.open(f"http://localhost:{PORT}")).start()
         threading.Thread(target=cleanup_temp_sessions, daemon=True).start()
         threading.Thread(target=watcher_loop, daemon=True).start()
+        threading.Thread(target=auto_update_loop, daemon=True).start()
         httpd = Server((HOST, PORT), Handler)
         if block:
             with httpd:

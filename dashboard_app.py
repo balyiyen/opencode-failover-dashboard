@@ -356,10 +356,10 @@ def run_window():
         with urllib.request.urlopen(req, timeout=3) as r:
             return json.loads(r.read() or b"{}")
 
-    def _watch_enabled():
+    def _status():
         with urllib.request.urlopen(
                 f"http://127.0.0.1:{od.PORT}/api/status", timeout=3) as r:
-            return bool(json.loads(r.read() or b"{}").get("watch_enabled"))
+            return json.loads(r.read() or b"{}")
 
     def _apply_tray(enabled):
         tray["enabled"] = enabled
@@ -423,15 +423,33 @@ def run_window():
         icon.run_detached()
 
         # Simgeyi gercek izleme durumuyla senkron tut (panelden durdurulunca da).
+        # Otomatik guncelleme baslarken tepside kisa bir bildirim goster.
         def sync_loop():
+            seen = ""
             while not quitting["v"]:
                 time.sleep(3)
                 if tray["busy"] or tray["icon"] is None:
                     continue
                 try:
-                    enabled = _watch_enabled()
+                    d = _status()
                 except Exception:
                     continue
+                u = d.get("update") or {}
+                st = u.get("status") or ""
+                try:
+                    if st == "downloading" and seen != "downloading":
+                        seen = "downloading"
+                        tray["icon"].notify(
+                            "Otomatik güncelleme: v%s indiriliyor…" % (u.get("latest") or ""),
+                            "OpenCode Dashboard")
+                    elif st == "installing" and seen != "installing":
+                        seen = "installing"
+                        tray["icon"].notify(
+                            "Güncelleme kuruluyor, uygulama yeniden başlıyor…",
+                            "OpenCode Dashboard")
+                except Exception:
+                    pass
+                enabled = bool(d.get("watch_enabled"))
                 if enabled != tray["enabled"]:
                     _apply_tray(enabled)
 

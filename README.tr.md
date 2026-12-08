@@ -27,7 +27,7 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 - 🚀 **Windows ile başlar** – EXE kendini Windows başlangıç listesine ekler. Görev Yöneticisi → Başlangıç'tan istediğiniz zaman devre dışı bırakabilirsiniz; uygulama bu seçime saygı duyar. İkinci kez açılırsa yeni pencere açmaz, mevcut pencereyi öne getirir.
 - 📱 **Telefon/LAN erişimi (isteğe bağlı)** – `--lan` ile başlatınca panelden ağınızdaki başka cihazlar da açabilir.
 - 📦 **Ek bağımlılık yok** – yalnızca Python standart kütüphanesi.
-- 🔄 **Tek tıkla güncelleme** – panelin altındaki **Güncelleme** düğmesi sürümü denetler. Windows EXE'de yeni sürüm varsa tek tıkla indirilir, eskisinin üzerine yazılır ve uygulama yeniden başlar; tarayıcı/APK'da indirme bağlantıları gösterilir.
+- 🔄 **Otomatik güncelleme** – Windows EXE yeni sürümü arka planda kontrol eder, sessizce indirip kurar ve kendini yeniden başlatır; panelde/tepside kısa bir "güncelleniyor" bildirimi görünür. Güncelleme penceresindeki **Otomatik güncelle** anahtarını kapatabilir ya da **Güncelleme** düğmesiyle tek tıkla güncelleyebilirsiniz. Tarayıcı/APK indirme bağlantısı gösterir; telefon uygulaması PC panelini yüklediği için arayüzü PC uygulamasıyla birlikte güncellenir.
 
 ## Gereksinimler
 

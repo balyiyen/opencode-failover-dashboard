@@ -64,7 +64,7 @@ OpenCode server and never sends your data to a third-party service.
 - 📱 **Phone/LAN access (optional)** – start with `--lan` to open the dashboard
   from another device on your network.
 - 📦 **No extra dependencies** – Python standard library only.
-- 🔄 **One-click update** – the **Update** button in the footer checks the version. On the Windows EXE a new version is downloaded, replaces the old one, and the app restarts in one click; browsers/APK get download links.
+- 🔄 **Automatic updates** – the Windows EXE checks for a new version in the background, downloads and installs it silently, and restarts itself; a short toast/tray notice shows it is updating. Turn it off with the **Auto-update** switch in the Update dialog, or press **Update** to do it in one click. Browsers/APK get download links (the phone app loads the PC dashboard, so its UI updates with the PC app).
 
 ## Requirements
 

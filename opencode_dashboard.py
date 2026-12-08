@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.5.2"
+APP_VERSION = "1.5.3"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -1917,41 +1917,51 @@ def _download_and_replace(url, latest=""):
         pass
     bat = os.path.join(tmp_dir, "update.bat")
     name = os.path.basename(target)
-    health = ("powershell -NoProfile -ExecutionPolicy Bypass -Command "
-              "\"try{(Invoke-WebRequest 'http://127.0.0.1:%d/api/status' "
-              "-UseBasicParsing -TimeoutSec 4)|Out-Null;exit 0}catch{exit 1}\"" % PORT)
+    health = ("powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass "
+              "-Command \"try{(Invoke-WebRequest 'http://127.0.0.1:%d/api/status' "
+              "-UseBasicParsing -TimeoutSec 4)|Out-Null;exit 0}catch{exit 1}\" <nul" % PORT)
+    # Konsolu olmayan (gizli) surecte 'timeout' takiliyor; bekleme icin ping kullan.
     lines = [
         "@echo off",
-        "chcp 65001 >nul",
+        "chcp 65001 >nul 2>&1",
         # PyInstaller'in devralinan paket degiskenleri yeni EXE'nin kendi
         # arsivini acmasini engelliyor; batch icinde de temizle.
         'set "_PYI_APPLICATION_HOME_DIR="',
         'set "_PYI_ARCHIVE_FILE="',
         'set "_PYI_PARENT_PROCESS_LEVEL="',
-        "timeout /t 2 /nobreak >nul",
+        "ping -n 3 127.0.0.1 >nul 2>&1",
         f'taskkill /f /im "{name}" >nul 2>&1',
-        "timeout /t 1 /nobreak >nul",
+        # Eski surec tamamen kapanana kadar bekle (dosya kilidi icin).
+        "set /a TRY=0",
+        ":waitold",
+        "ping -n 2 127.0.0.1 >nul 2>&1",
+        f'tasklist /fi "imagename eq {name}" 2>nul | find /i "{name}" >nul',
+        "if errorlevel 1 goto copied",
+        "set /a TRY+=1",
+        "if %TRY% GEQ 10 goto copied",
+        "goto waitold",
+        ":copied",
         f'copy /y "{target}" "{target}.bak" >nul 2>&1',
         f'copy /y "{new_exe}" "{target}" >nul 2>&1',
         f'for %%A in ("{new_exe}") do set "SRCSZ=%%~zA"',
         f'for %%A in ("{target}") do set "DSTSZ=%%~zA"',
         'if not "%SRCSZ%"=="%DSTSZ%" goto rollback',
         f'start "" "{target}"',
-        "timeout /t 15 /nobreak >nul",
+        "ping -n 16 127.0.0.1 >nul 2>&1",
         health,
         "if errorlevel 1 goto retry",
         "goto done",
         ":retry",
         f'taskkill /f /im "{name}" >nul 2>&1',
-        "timeout /t 2 /nobreak >nul",
+        "ping -n 3 127.0.0.1 >nul 2>&1",
         f'start "" "{target}"',
-        "timeout /t 15 /nobreak >nul",
+        "ping -n 16 127.0.0.1 >nul 2>&1",
         health,
         "if errorlevel 1 goto rollback",
         "goto done",
         ":rollback",
         f'taskkill /f /im "{name}" >nul 2>&1',
-        "timeout /t 2 /nobreak >nul",
+        "ping -n 3 127.0.0.1 >nul 2>&1",
         f'copy /y "{target}.bak" "{target}" >nul 2>&1',
         f'start "" "{target}"',
         ":done",
@@ -1959,8 +1969,7 @@ def _download_and_replace(url, latest=""):
     ]
     with open(bat, "w", encoding="utf-8", newline="") as f:
         f.write("\r\n".join(lines) + "\r\n")
-    flags = (getattr(subprocess, "DETACHED_PROCESS", 0)
-             | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | NO_WINDOW)
+    flags = (getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | NO_WINDOW)
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 0  # SW_HIDE

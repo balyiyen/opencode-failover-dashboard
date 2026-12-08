@@ -59,6 +59,12 @@ Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller --onefile --no
 
 [Son sürüm APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Panel.apk) dosyasını telefona indirip açın; "Bilinmeyen kaynaklardan yükleme" izni verip kurun. İlk açılışta PC'nin adresi sorulur (paneldeki 📲 düğmesinden QR ile de öğrenebilirsiniz); örn. `http://192.168.1.130:8089`. Adres menüden değiştirilebilir. PC'de dashboard'un açık ve aynı Wi-Fi'de olduğundan emin olun.
 
+Telefon düzeninden görseller (390×844):
+
+| Panel | Menü | Sohbetler |
+|:---:|:---:|:---:|
+| <img src="docs/android-home.png" width="230" alt="Telefon paneli"> | <img src="docs/android-menu.png" width="230" alt="Telefon menüsü"> | <img src="docs/android-chats.png" width="230" alt="Telefon sohbetler"> |
+
 APK hata ayıklama anahtarıyla imzalıdır (Play Store için sürüm imzası gerekir). Kurulum istemiyorsanız panelde **📲 Telefondan aç** ile QR okutup tarayıcıdan **Ana ekrana ekle** de kullanabilirsiniz.
 
 Panel OpenCode CLI'yı otomatik bulur:

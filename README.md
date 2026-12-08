@@ -105,6 +105,12 @@ from unknown sources, and install. On first launch it asks for the PC address
 `http://192.168.1.130:8089`; the menu can change it later. Keep the dashboard
 running on the PC and use the same Wi-Fi.
 
+Screens from the phone layout (390×844):
+
+| Dashboard | Menu | Chats |
+|:---:|:---:|:---:|
+| <img src="docs/android-home.png" width="230" alt="Phone dashboard"> | <img src="docs/android-menu.png" width="230" alt="Phone menu"> | <img src="docs/android-chats.png" width="230" alt="Phone chats"> |
+
 The APK is debug-signed (a release signature is needed for Play Store). If you
 prefer no install, scan the QR from **📲 Open on phone** and use **Add to Home
 screen** in the browser instead.

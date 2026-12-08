@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.5.1"
+APP_VERSION = "1.5.2"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -1923,6 +1923,11 @@ def _download_and_replace(url, latest=""):
     lines = [
         "@echo off",
         "chcp 65001 >nul",
+        # PyInstaller'in devralinan paket degiskenleri yeni EXE'nin kendi
+        # arsivini acmasini engelliyor; batch icinde de temizle.
+        'set "_PYI_APPLICATION_HOME_DIR="',
+        'set "_PYI_ARCHIVE_FILE="',
+        'set "_PYI_PARENT_PROCESS_LEVEL="',
         "timeout /t 2 /nobreak >nul",
         f'taskkill /f /im "{name}" >nul 2>&1',
         "timeout /t 1 /nobreak >nul",
@@ -1959,7 +1964,14 @@ def _download_and_replace(url, latest=""):
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
     si.wShowWindow = 0  # SW_HIDE
-    subprocess.Popen(["cmd", "/c", bat], creationflags=flags, startupinfo=si, close_fds=True)
+    # PyInstaller, paketlenmis uygulamanin ortamina _PYI_* degiskenleri koyar.
+    # Bunlar cmd'ye ve yeni EXE'ye miras kalirsa bootloader arsivi acmadan
+    # eski _MEI klasorundeki python DLL'ini arar ("Failed to load Python DLL").
+    # Guncelleme zincirine bu degiskenleri gecirmeden calistir.
+    env = {k: v for k, v in os.environ.items()
+           if not k.upper().startswith("_PYI_")}
+    subprocess.Popen(["cmd", "/c", bat], env=env, creationflags=flags,
+                     startupinfo=si, close_fds=True)
     with state_lock:
         state["update"]["downloading"] = False
         state["update"]["just_updated"] = ""

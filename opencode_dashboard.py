@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.5.9"
+APP_VERSION = "1.5.10"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -2230,6 +2230,13 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(data)
             return
+        if route == "/api/version":
+            # Yeni EXE acilirken hangi surumun calistigini sorgular (devralma icin).
+            return self._json({
+                "ok": True,
+                "version": APP_VERSION,
+                "exe": bool(getattr(sys, "frozen", False)),
+            })
         if route == "/api/modelorder":
             with state_lock:
                 return self._json({"ok": True, "order": list(state.get("model_order", []))})

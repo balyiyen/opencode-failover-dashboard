@@ -8,6 +8,8 @@ import base64
 import io
 import json
 import os
+import re
+import socket
 import subprocess
 import sys
 import threading
@@ -259,14 +261,115 @@ def webview2_prompt():
         log("webview2_prompt hata: %s" % e)
 
 
-def signal_existing():
-    """Baska bir ornek zaten calisiyorsa onu one getir; True ise bu ornek kapanir.
+def _ver_tuple(v):
+    """'1.5.10' -> (1, 5, 10); bilinmeyen -> (0,)."""
+    nums = [int(x) for x in re.findall(r"\d+", v or "")][:4]
+    return tuple(nums) or (0,)
 
-    Dikkat: 8089'da baska bir sunucu (orn. penceresiz kaynak surumu) olabilir.
-    Bu yuzden yalnizca HTTP 200 yetmez; govdede {"ok": true} sart.
+
+def _existing_version(base):
+    """Calisan ornegin surumu; eski surumlerde (uc nokta yok) bos doner."""
+    import urllib.request
+    try:
+        req = urllib.request.Request(base + "/api/version", method="GET")
+        with urllib.request.urlopen(req, timeout=2) as r:
+            data = json.loads(r.read() or b"{}")
+        return str(data.get("version") or "")
+    except Exception:
+        return ""
+
+
+def _port_owner(port):
+    """Portu dinleyen islemin PID'i (yoksa None)."""
+    try:
+        out = subprocess.run(
+            ["netstat", "-ano", "-p", "TCP"],
+            capture_output=True, text=True, timeout=6,
+            creationflags=NO_WINDOW,
+        ).stdout
+    except Exception:
+        return None
+    for line in out.splitlines():
+        parts = line.split()
+        if len(parts) < 5 or parts[0].upper() != "TCP":
+            continue
+        if parts[3].upper() != "LISTENING":
+            continue
+        if parts[1].endswith(":%d" % port):
+            try:
+                return int(parts[4])
+            except ValueError:
+                return None
+    return None
+
+
+def _pid_image(pid):
+    try:
+        out = subprocess.run(
+            ["tasklist", "/FI", "PID eq %d" % pid, "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, timeout=6,
+            creationflags=NO_WINDOW,
+        ).stdout.strip()
+    except Exception:
+        return ""
+    if not out or out.startswith("INFO:") or '"' not in out:
+        return ""
+    return out.split('","')[0].strip('"').strip().lower()
+
+
+def _wait_port_closed(port, timeout=8.0):
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        s = socket.socket()
+        s.settimeout(0.5)
+        try:
+            s.connect(("127.0.0.1", port))
+        except OSError:
+            pass
+        else:
+            s.close()
+            time.sleep(0.25)
+            continue
+        s.close()
+        return True
+    return False
+
+
+def _stop_old_instance(port):
+    """Eski OpenCode Dashboard ornegini kapatir; port bosaldiysa True.
+
+    Yalnizca ayni urunun EXE'si kapatilir (imza adi kontrol edilir); baska
+    bir uygulama 8089'u kullaniyorsa dokunulmaz.
+    """
+    pid = _port_owner(port)
+    if not pid:
+        return False
+    name = _pid_image(pid)
+    if name != "opencode dashboard.exe":
+        log("devralma: 8089 sahibi %r, kapatilmadi" % (name or "?"))
+        return False
+    log("devralma: eski ornek kapatiliyor pid=%s" % pid)
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            capture_output=True, timeout=10, creationflags=NO_WINDOW,
+        )
+    except Exception as e:
+        log("devralma: taskkill hata %r" % (e,))
+        return False
+    return _wait_port_closed(port)
+
+
+def signal_existing():
+    """Calisan ornek varsa onu one getir; True ise bu ornek kapanir.
+
+    Surum ayni veya calisan daha yeni -> eski pencere gosterilir.
+    Bu kopya daha yeni bir EXE ise eski ornek kapatilir ve yeni surum acilir
+    (aksi halde yeni EXE acilinca eski surumun penceresi gorunuyordu).
     """
     import urllib.request
     import opencode_dashboard as od
+    base = "http://127.0.0.1:%d" % od.PORT
     try:
         # Var olan ornege on plana gelme izni ver (ikinci ornek on planda).
         try:
@@ -274,22 +377,52 @@ def signal_existing():
             ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
         except Exception:
             pass
-        req = urllib.request.Request(
-            f"http://127.0.0.1:{od.PORT}/api/show",
-            data=b"{}", method="POST",
-            headers={"Content-Type": "application/json"},
-        )
-        with urllib.request.urlopen(req, timeout=2) as r:
-            if r.status != 200:
+
+        def foreground():
+            """Var olan pencereyi one getir; hazirsa True."""
+            req = urllib.request.Request(
+                base + "/api/show",
+                data=b"{}", method="POST",
+                headers={"Content-Type": "application/json"},
+            )
+            with urllib.request.urlopen(req, timeout=2) as r:
+                if r.status != 200:
+                    return False
+                try:
+                    data = json.loads(r.read() or b"{}")
+                except Exception:
+                    log("signal_existing: yanit JSON degil, devam")
+                    return False
+                ok = bool(data.get("ok"))
+                log("signal_existing: status=%s ok=%s" % (r.status, ok))
+                return ok
+
+        running = _existing_version(base)
+        if not running:
+            # Gecici bir yavaslama yeni surumu "eski" sanmasin diye tek tekrar.
+            time.sleep(0.6)
+            running = _existing_version(base)
+        if running:
+            ours = od.APP_VERSION
+            log("signal_existing: calisan=%s bu=%s" % (running, ours))
+            if _ver_tuple(running) > _ver_tuple(ours):
+                log("signal_existing: calisan daha yeni, kapaniyorum")
+                return foreground()
+            if _ver_tuple(running) == _ver_tuple(ours):
+                return foreground()
+            # Bu EXE daha yeni: eski ornegi kapat, kendi penceremizi acariz.
+            if getattr(sys, "frozen", False) and _stop_old_instance(od.PORT):
+                log("devralma tamam: yeni surum devraldi")
                 return False
-            try:
-                data = json.loads(r.read() or b"{}")
-            except Exception:
-                log("signal_existing: yanit JSON degil, devam")
+
+        # /api/version yok: 1.5.10 oncesi surum calisiyor. Onu one getir;
+        # yeni EXE ise eski surumu kapatip devralir.
+        if foreground():
+            if getattr(sys, "frozen", False) and _stop_old_instance(od.PORT):
+                log("devralma tamam (surum noktasi yoktu)")
                 return False
-            ok = bool(data.get("ok"))
-            log("signal_existing: status=%s ok=%s" % (r.status, ok))
-            return ok
+            return True
+        return False
     except Exception as e:
         log("signal_existing: baglanti yok (%s)" % str(e)[:120])
         return False
@@ -325,8 +458,24 @@ def ensure_startup():
             target = str(current).strip().strip('"')
             # Var olan ve hala gecerli bir kayit varsa kullanici tercihine dokunma.
             # (Ornek kopyadan calistirmak baslangici ele gecirmesin.)
-            if current == exe or os.path.isfile(target):
+            if current == exe:
                 return
+            if os.path.isfile(target):
+                # Ayni klasorde daha eski bir kopya kayitliysa (orn. sürümlü
+                # indirme sonrasi dosya adi degisti) baslangicta eski sürüm
+                # acilmasin diye guncel kopyayi yaz. Baska klasordeki kayit
+                # kullanici tercihidir; ona dokunulmaz.
+                try:
+                    same_dir = (
+                        os.path.dirname(os.path.abspath(target)).lower()
+                        == os.path.dirname(os.path.abspath(sys.executable)).lower()
+                    )
+                    if not same_dir:
+                        return
+                    if os.path.getmtime(target) >= os.path.getmtime(sys.executable):
+                        return
+                except OSError:
+                    return
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_path) as k:
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, exe)
     except Exception:

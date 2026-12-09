@@ -91,7 +91,7 @@ could be ported, but that is not supported out of the box.
 
 ### 🖱️ One-click Windows (EXE)
 
-Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.5.8.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
+Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.5.10.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
 terminal, or dependencies are needed: it opens its own window, starts
 OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
 Closing the window leaves the app running in the tray; use tray → **Exit** to quit.

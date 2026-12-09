@@ -52,7 +52,7 @@ Yollar ve süreç yönetimi Windows'a özeldir. Çekirdek API mantığı taşın
 
 ### 🖱️ Tek tıkla Windows (EXE)
 
-[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.5.8.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
+[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.5.10.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
 
 Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller "OpenCode Dashboard.spec"` (spec, sürümü `APP_VERSION` değerinden alır).
 

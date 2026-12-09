@@ -24,6 +24,12 @@ def signal_existing():
     import urllib.request
     import opencode_dashboard as od
     try:
+        # Var olan ornege on plana gelme izni ver (ikinci ornek on planda).
+        try:
+            import ctypes
+            ctypes.windll.user32.AllowSetForegroundWindow(-1)  # ASFW_ANY
+        except Exception:
+            pass
         req = urllib.request.Request(
             f"http://localhost:{od.PORT}/api/show",
             data=b"{}", method="POST",
@@ -191,7 +197,22 @@ def run_window():
         return True
 
     px, py, pw, ph = load_geometry()
-    idle = {"timer": None, "maximized": False, "hidden": False}
+    idle = {"timer": None, "maximized": False, "hidden": False, "minimized": False}
+
+    def bring_to_front():
+        """Pencereyi gercekten one getir; kucultulmusse geri yukle."""
+        try:
+            import ctypes
+
+            u = ctypes.windll.user32
+            hwnd = u.FindWindowW(None, "OpenCode Dashboard")
+            if not hwnd:
+                return
+            if u.IsIconic(hwnd):
+                u.ShowWindow(hwnd, 9)  # SW_RESTORE
+            u.SetForegroundWindow(hwnd)
+        except Exception:
+            pass
 
     def save_geometry():
         if idle["maximized"] or quitting["v"]:
@@ -245,16 +266,19 @@ def run_window():
 
     def on_shown(*a):
         idle["hidden"] = False
+        idle["minimized"] = False
         arm_idle()
 
     def on_restored(*a):
         idle["maximized"] = False
         idle["hidden"] = False
+        idle["minimized"] = False
         arm_idle()
         save_geometry()
 
     def on_maximized(*a):
         idle["maximized"] = True
+        idle["minimized"] = False
 
     def on_moved(*a):
         save_geometry()
@@ -267,15 +291,20 @@ def run_window():
             window.show()
         except Exception:
             pass
+        # Kucultulmus pencereyi show() tek basina acmaz; Win32 ile geri yukle.
+        bring_to_front()
         try:
             # Son normal konumu geri yukle; maximize/kapla modunu koru.
-            if not idle["maximized"]:
+            if idle["maximized"]:
+                window.maximize()
+            else:
                 x, y, w, h = load_geometry()
                 if sane_geometry(x, y, w, h):
                     window.move(x, y)
                     window.resize(w, h)
         except Exception:
             pass
+        idle["minimized"] = False
         idle["hidden"] = False
         arm_idle()
 
@@ -323,6 +352,7 @@ def run_window():
         if quitting["v"]:
             return
         idle["hidden"] = True
+        idle["minimized"] = True
         try:
             if idle["timer"]:
                 idle["timer"].cancel()

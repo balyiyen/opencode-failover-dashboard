@@ -32,6 +32,7 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 ## Gereksinimler
 
 - Windows 10/11
+- Microsoft Edge WebView2 Runtime (Windows 10/11'de hazır gelir; Windows Server'da kurulmalı)
 - Python 3.10 veya daha yeni
 - OpenCode masaüstü uygulaması (panel yerel OpenCode sunucusunu okur)
 

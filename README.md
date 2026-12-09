@@ -69,6 +69,7 @@ OpenCode server and never sends your data to a third-party service.
 ## Requirements
 
 - Windows 10/11
+- Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11; install it on Windows Server)
 - Python 3.10 or newer
 - OpenCode desktop app (the dashboard reads the local OpenCode server)
 

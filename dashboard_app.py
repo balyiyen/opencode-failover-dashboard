@@ -19,8 +19,88 @@ NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
 sys.argv = [sys.argv[0], "--lan"]
 
 
+def log_path():
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or "."
+    return os.path.join(base, "OpenCodeDashboard", "launch.log")
+
+
+def log(msg):
+    """Pencere acilamadiginda sessiz kalmamak icin basit baslangic gunlugu."""
+    try:
+        path = log_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        try:
+            if os.path.getsize(path) > 256 * 1024:
+                os.replace(path, path + ".1")
+        except OSError:
+            pass
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), msg))
+    except Exception:
+        pass
+
+
+WEBVIEW2_GUID = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+
+
+def webview2_installed():
+    """Edge WebView2 Evergreen Runtime kurulu mu (pywebview icin zorunlu)."""
+    try:
+        import winreg
+
+        keys = (
+            (winreg.HKEY_LOCAL_MACHINE,
+             r"SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients" "\\" + WEBVIEW2_GUID),
+            (winreg.HKEY_LOCAL_MACHINE,
+             r"SOFTWARE\Microsoft\EdgeUpdate\Clients" "\\" + WEBVIEW2_GUID),
+            (winreg.HKEY_CURRENT_USER,
+             r"Software\Microsoft\EdgeUpdate\Clients" "\\" + WEBVIEW2_GUID),
+        )
+        for root, sub in keys:
+            try:
+                with winreg.OpenKey(root, sub) as k:
+                    pv, _ = winreg.QueryValueEx(k, "pv")
+                if pv and str(pv) not in ("", "0.0.0.0"):
+                    return True
+            except OSError:
+                pass
+        for d in (r"C:\Program Files (x86)\Microsoft\EdgeWebView\Application",
+                  r"C:\Program Files\Microsoft\EdgeWebView\Application"):
+            try:
+                if os.path.isdir(d) and os.listdir(d):
+                    return True
+            except OSError:
+                pass
+    except Exception:
+        pass
+    return False
+
+
+def webview2_prompt():
+    """WebView2 yoksa sessiz cikma; sebebini soyle ve kurulum sayfasini oner."""
+    try:
+        import ctypes
+        import webbrowser
+
+        text = ("OpenCode Dashboard penceresi icin Microsoft Edge WebView2 Runtime "
+                "gerekiyor.\n\nBu bilgisayarda kurulu degil.\n\n"
+                "Kurulum sayfasini simdi acmak ister misiniz?\n"
+                "(Kurduktan sonra uygulamayi yeniden calistirin.)")
+        res = ctypes.windll.user32.MessageBoxW(
+            None, text, "OpenCode Dashboard - WebView2 gerekli",
+            0x00000004 | 0x00000030 | 0x00010000)  # YESNO | ICONWARNING | SETFOREGROUND
+        if res == 6:  # IDYES
+            webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/")
+    except Exception:
+        pass
+
+
 def signal_existing():
-    """Baska bir ornek zaten calisiyorsa onu one getir; True ise bu ornek kapanir."""
+    """Baska bir ornek zaten calisiyorsa onu one getir; True ise bu ornek kapanir.
+
+    Dikkat: 8089'da baska bir sunucu (orn. penceresiz kaynak surumu) olabilir.
+    Bu yuzden yalnizca HTTP 200 yetmez; govdede {"ok": true} sart.
+    """
     import urllib.request
     import opencode_dashboard as od
     try:
@@ -31,13 +111,23 @@ def signal_existing():
         except Exception:
             pass
         req = urllib.request.Request(
-            f"http://localhost:{od.PORT}/api/show",
+            f"http://127.0.0.1:{od.PORT}/api/show",
             data=b"{}", method="POST",
             headers={"Content-Type": "application/json"},
         )
         with urllib.request.urlopen(req, timeout=2) as r:
-            return r.status == 200
-    except Exception:
+            if r.status != 200:
+                return False
+            try:
+                data = json.loads(r.read() or b"{}")
+            except Exception:
+                log("signal_existing: yanit JSON degil, devam")
+                return False
+            ok = bool(data.get("ok"))
+            log("signal_existing: status=%s ok=%s" % (r.status, ok))
+            return ok
+    except Exception as e:
+        log("signal_existing: baglanti yok (%s)" % str(e)[:120])
         return False
 
 
@@ -65,10 +155,14 @@ def ensure_startup():
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, run_path, 0,
                                 winreg.KEY_READ) as k:
                 current, _ = winreg.QueryValueEx(k, name)
-                if current == exe:
-                    return
         except OSError:
-            pass
+            current = ""
+        if current:
+            target = str(current).strip().strip('"')
+            # Var olan ve hala gecerli bir kayit varsa kullanici tercihine dokunma.
+            # (Ornek kopyadan calistirmak baslangici ele gecirmesin.)
+            if current == exe or os.path.isfile(target):
+                return
         with winreg.CreateKey(winreg.HKEY_CURRENT_USER, run_path) as k:
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, exe)
     except Exception:
@@ -144,6 +238,19 @@ def run_window():
     httpd = od.main(open_browser=False, block=False)
     url = f"http://localhost:{od.PORT}"
     quitting = {"v": False}
+    has_webview2 = webview2_installed()
+    log("run_window: httpd=%s port=%s webview2=%s"
+        % (bool(httpd), od.PORT, has_webview2))
+
+    if not has_webview2:
+        log("webview2 yok: kullaniciya bildiriliyor")
+        webview2_prompt()
+        try:
+            if httpd:
+                httpd.shutdown()
+        except Exception:
+            pass
+        return
 
     try:
         import webview
@@ -492,14 +599,36 @@ def run_window():
         icon = None
 
     webview.start(debug=False)
+    log("webview.start dondu")
     # Pencere kapatildiysa (destroy) cik.
     if not quitting["v"]:
         quit_app(icon, None)
 
 
 if __name__ == "__main__":
-    ensure_startup()
-    if signal_existing():
-        sys.exit(0)
-    ensure_opencode_running()
-    run_window()
+    try:
+        import opencode_dashboard as od
+        log("start v%s frozen=%s exe=%s"
+            % (od.APP_VERSION, bool(getattr(sys, "frozen", False)), sys.executable))
+        ensure_startup()
+        if signal_existing():
+            log("mevcut ornek one getirildi; bu ornek kapaniyor")
+            sys.exit(0)
+        ensure_opencode_running()
+        run_window()
+        log("run_window bitti")
+    except SystemExit:
+        raise
+    except Exception:
+        import traceback
+        log("FATAL:\n" + traceback.format_exc())
+        if getattr(sys, "frozen", False):
+            try:
+                import ctypes
+                ctypes.windll.user32.MessageBoxW(
+                    None,
+                    "OpenCode Dashboard baslatilamadi.\n\nAyrintilar: %s" % log_path(),
+                    "OpenCode Dashboard", 0x00000010 | 0x00010000)
+            except Exception:
+                pass
+        raise

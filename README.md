@@ -2,7 +2,7 @@
 
 [![Türkçe](https://img.shields.io/badge/T%C3%BCrk%C3%A7e%20%F0%9F%87%B9%F0%9F%87%B7-README-green)](README.tr.md) [![English](https://img.shields.io/badge/English%20%F0%9F%87%AC%F0%9F%87%A7-README-green)](README.md) [![Telegram](https://img.shields.io/badge/Telegram-%F0%9F%92%AC%20yeb__dbm-26A5E4?logo=telegram&logoColor=white)](https://t.me/yeb_dbm)
 
-[![💻 Download Windows EXE](https://img.shields.io/badge/Windows-download%20EXE-0078D4?logo=windows&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Dashboard.exe) [![📱 Download Android APK](https://img.shields.io/badge/Android-download%20APK-3DDC84?logo=android&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Panel.apk)
+[![💻 Download Windows EXE](https://img.shields.io/badge/Windows-download%20EXE-0078D4?logo=windows&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) [![📱 Download Android APK](https://img.shields.io/badge/Android-download%20APK-3DDC84?logo=android&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest)
 
 A local dashboard for [OpenCode](https://opencode.ai) that watches your chats and
 automatically moves them to the next working model when a model hits a quota,
@@ -91,16 +91,16 @@ could be ported, but that is not supported out of the box.
 
 ### 🖱️ One-click Windows (EXE)
 
-Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Dashboard.exe) and **double-click it**. No Python,
+Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.5.8.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
 terminal, or dependencies are needed: it opens its own window, starts
 OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
 Closing the window leaves the app running in the tray; use tray → **Exit** to quit.
 
-To rebuild from source: `python -m PyInstaller --onefile --noconsole --name "OpenCode Dashboard" --icon docs/app_icon.ico dashboard_app.py`.
+To rebuild from source: `python -m PyInstaller "OpenCode Dashboard.spec"` (the spec embeds the version from `APP_VERSION`).
 
 ### 📲 Phone (APK)
 
-Download the [latest APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest/download/OpenCode.Panel.apk) to your phone, open it, allow installation
+Download the [latest APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) to your phone, open it, allow installation
 from unknown sources, and install. On first launch it asks for the PC address
 (also available from the 📲 button/QR in the dashboard), e.g.
 `http://192.168.1.130:8089`; the menu can change it later. Keep the dashboard

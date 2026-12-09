@@ -76,23 +76,187 @@ def webview2_installed():
     return False
 
 
-def webview2_prompt():
-    """WebView2 yoksa sessiz cikma; sebebini soyle ve kurulum sayfasini oner."""
-    try:
-        import ctypes
-        import webbrowser
+WEBVIEW2_PAGE = "https://developer.microsoft.com/microsoft-edge/webview2/"
+# Microsoft'un resmi Evergreen Bootstrapper'i (mimariyi kendi secer).
+WEBVIEW2_DOWNLOAD = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
-        text = ("OpenCode Dashboard penceresi icin Microsoft Edge WebView2 Runtime "
-                "gerekiyor.\n\nBu bilgisayarda kurulu degil.\n\n"
-                "Kurulum sayfasini simdi acmak ister misiniz?\n"
-                "(Kurduktan sonra uygulamayi yeniden calistirin.)")
-        res = ctypes.windll.user32.MessageBoxW(
-            None, text, "OpenCode Dashboard - WebView2 gerekli",
-            0x00000004 | 0x00000030 | 0x00010000)  # YESNO | ICONWARNING | SETFOREGROUND
+WEBVIEW2_GUIDE_HTML = """<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>WebView2 kurulumu - OpenCode Dashboard</title>
+<style>
+  :root { --bg:#faf9f7; --card:#fff; --ink:#1f1d1a; --muted:#6b6560; --line:#e7e2dc;
+          --accent:#0b6bcb; --accent2:#0a58a8; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:16px/1.55 "Segoe UI",system-ui,-apple-system,sans-serif; }
+  main { max-width: 760px; margin: 0 auto; padding: 40px 24px 56px; }
+  .badge { display:inline-block; font-size:12px; font-weight:600; letter-spacing:.04em;
+           text-transform:uppercase; color:var(--muted); background:#f0ece6;
+           border:1px solid var(--line); border-radius:999px; padding:5px 12px; }
+  h1 { font-size: 30px; line-height:1.2; margin: 14px 0 8px; }
+  .lead { color:var(--muted); margin: 0 0 28px; font-size: 17px; }
+  .step { display:flex; gap:16px; background:var(--card); border:1px solid var(--line);
+          border-radius:14px; padding:18px 20px; margin-bottom:12px; }
+  .n { flex:0 0 34px; width:34px; height:34px; border-radius:50%; background:var(--accent);
+       color:#fff; display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .step h2 { font-size:17px; margin:2px 0 4px; }
+  .step p { margin:0; color:var(--muted); }
+  .btn { display:inline-flex; align-items:center; gap:8px; margin-top:12px;
+         background:var(--accent); color:#fff; text-decoration:none; font-weight:600;
+         padding:12px 20px; border-radius:10px; }
+  .btn:hover { background:var(--accent2); }
+  code { background:#f4f1ec; border:1px solid var(--line); border-radius:6px;
+         padding:1px 6px; font-size:14px; }
+  .note { margin-top:18px; background:#fff8e6; border:1px solid #f0dfae;
+          border-radius:12px; padding:14px 16px; color:#5c4a12; font-size:15px; }
+  .alt { margin-top:20px; color:var(--muted); font-size:14px; }
+  .alt a { color:var(--accent); }
+  svg { display:block; margin-top:12px; max-width:420px; width:100%; height:auto; }
+</style>
+</head>
+<body>
+<main>
+  <span class="badge">OpenCode Dashboard</span>
+  <h1>WebView2 kurulumu</h1>
+  <p class="lead">Panel penceresinin açılması için <b>Microsoft Edge WebView2 Runtime</b>
+     gerekiyor. Toplam 1-2 dakika.</p>
+
+  <div class="step">
+    <div class="n">1</div>
+    <div>
+      <h2>İndir</h2>
+      <p>Şu düğmeye basın; Microsoft'un resmi kurulum dosyası inecek.</p>
+      <a class="btn" href="__DL__">&#11015; WebView2'yi indir</a>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">2</div>
+    <div>
+      <h2>Çalıştır ve kur</h2>
+      <p>İndirilen <code>MicrosoftEdgeWebview2Setup.exe</code> dosyasına çift tıklayın,
+         <b>Kur</b> düğmesine basın.</p>
+      <svg viewBox="0 0 420 168" role="img" aria-label="Kurulum penceresinde Kur düğmesi">
+        <rect x="1" y="1" width="418" height="166" rx="12" fill="#ffffff" stroke="#e0dbd4"/>
+        <rect x="1" y="1" width="418" height="38" rx="12" fill="#f3f0eb"/>
+        <circle cx="26" cy="20" r="8" fill="#0b6bcb"/>
+        <text x="44" y="25" font-family="Segoe UI,sans-serif" font-size="13"
+              fill="#3b3733">Microsoft Edge WebView2 Runtime</text>
+        <text x="24" y="72" font-family="Segoe UI,sans-serif" font-size="13"
+              fill="#3b3733">Bu bilgisayara WebView2 Runtime kurulsun mu?</text>
+        <rect x="238" y="104" width="156" height="38" rx="8" fill="#0b6bcb"/>
+        <text x="316" y="128" text-anchor="middle" font-family="Segoe UI,sans-serif"
+              font-size="14" font-weight="600" fill="#ffffff">Kur (Install)</text>
+        <path d="M200 123 C 214 123, 220 121, 230 122" stroke="#c0392b"
+              stroke-width="2.5" fill="none"/>
+        <path d="M232 122 l-9 -4 1 8 z" fill="#c0392b"/>
+        <text x="24" y="128" font-family="Segoe UI,sans-serif" font-size="12"
+              fill="#c0392b">Buraya basın</text>
+      </svg>
+    </div>
+  </div>
+
+  <div class="step">
+    <div class="n">3</div>
+    <div>
+      <h2>Yeniden başlat</h2>
+      <p>Kurulum bitince bu sayfayı kapatın ve <b>OpenCode Dashboard</b>'u yeniden açın.</p>
+    </div>
+  </div>
+
+  <div class="note"><b>Takılırsanız:</b> Windows "bilinmeyen yayıncı" uyarısı gösterirse
+     <b>Ek bilgi &rarr; Yine de çalıştır</b> deyin. Dosya doğrudan Microsoft'un resmi
+     bağlantısından iner.</div>
+  <p class="alt">Resmi sayfa:
+     <a href="__PAGE__">developer.microsoft.com/microsoft-edge/webview2</a></p>
+</main>
+</body>
+</html>
+"""
+
+
+def webview2_guide_path():
+    base = os.environ.get("LOCALAPPDATA") or os.environ.get("TEMP") or "."
+    return os.path.join(base, "OpenCodeDashboard", "webview2-kurulum.html")
+
+
+def open_webview2_guide():
+    """Kisa, gorselli kurulum rehberini tarayicida ac (WebView2 gerektirmez)."""
+    try:
+        path = webview2_guide_path()
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        html = (WEBVIEW2_GUIDE_HTML
+                .replace("__DL__", WEBVIEW2_DOWNLOAD)
+                .replace("__PAGE__", WEBVIEW2_PAGE))
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(html)
+        import webbrowser
+        webbrowser.open("file:///" + path.replace("\\", "/"))
+        log("webview2 rehberi acildi: %s" % path)
+        return True
+    except Exception as e:
+        log("webview2 rehberi acilamadi: %s" % e)
+        return False
+
+
+def _messagebox_yes_no_tr(text, title):
+    """Yerel MessageBox; dugmelere her sistem dilinde Evet/Hayir yazar."""
+    import ctypes
+    from ctypes import wintypes
+
+    u = ctypes.windll.user32
+    HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_ssize_t, ctypes.c_int,
+                                  wintypes.WPARAM, wintypes.LPARAM)
+    labels = {6: "Evet", 7: "Hayır"}  # IDYES, IDNO
+
+    u.GetDlgItem.restype = ctypes.c_void_p
+    u.GetDlgItem.argtypes = [ctypes.c_void_p, ctypes.c_int]
+    u.SetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p]
+    u.SetWindowsHookExW.restype = ctypes.c_void_p
+    u.SetWindowsHookExW.argtypes = [ctypes.c_int, HOOKPROC,
+                                    ctypes.c_void_p, ctypes.c_uint]
+    u.CallNextHookEx.restype = ctypes.c_ssize_t
+    u.CallNextHookEx.argtypes = [ctypes.c_void_p, ctypes.c_int,
+                                 wintypes.WPARAM, wintypes.LPARAM]
+    u.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]
+
+    @HOOKPROC
+    def hook(nCode, wParam, lParam):
+        if nCode == 5:  # HCBT_ACTIVATE
+            for cid, label in labels.items():
+                h = u.GetDlgItem(wintypes.HWND(wParam), cid)
+                if h:
+                    u.SetWindowTextW(wintypes.HWND(h), label)
+        return u.CallNextHookEx(None, nCode, wParam, lParam)
+
+    hook_handle = u.SetWindowsHookExW(
+        5, hook, None, ctypes.windll.kernel32.GetCurrentThreadId())  # WH_CBT
+    try:
+        return u.MessageBoxW(
+            None, text, title,
+            0x00000004 | 0x00000040 | 0x00010000)  # YESNO | ICONINFORMATION | SETFOREGROUND
+    finally:
+        if hook_handle:
+            u.UnhookWindowsHookEx(hook_handle)
+
+
+def webview2_prompt():
+    """WebView2 yoksa sessiz kalma: Turkce Evet/Hayir sor, rehberi ac."""
+    try:
+        res = _messagebox_yes_no_tr(
+            "Panel penceresinin açılması için Microsoft Edge WebView2 Runtime "
+            "kurulu olmalı.\n\n"
+            "Bu bilgisayarda kurulu değil. Kısa ve görselli kurulum rehberini "
+            "açayım mı?\n(1-2 dakika sürer.)",
+            "OpenCode Dashboard - WebView2 gerekli")
+        log("webview2_prompt: cevap=%s" % res)
         if res == 6:  # IDYES
-            webbrowser.open("https://developer.microsoft.com/microsoft-edge/webview2/")
-    except Exception:
-        pass
+            open_webview2_guide()
+    except Exception as e:
+        log("webview2_prompt hata: %s" % e)
 
 
 def signal_existing():
@@ -239,6 +403,8 @@ def run_window():
     url = f"http://localhost:{od.PORT}"
     quitting = {"v": False}
     has_webview2 = webview2_installed()
+    if os.environ.get("OPENCODE_NO_WEBVIEW2") == "1":
+        has_webview2 = False  # teshis: rehberi/uyariyi elle test etmek icin
     log("run_window: httpd=%s port=%s webview2=%s"
         % (bool(httpd), od.PORT, has_webview2))
 

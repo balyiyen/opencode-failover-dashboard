@@ -1,6 +1,7 @@
 """OpenCode Failover Dashboard Web UI (Tabler 1.2 + White/Orange, antislop-ui)."""
 import json
 import re
+import sys
 
 I18N = {
     "tr": {
@@ -13,6 +14,7 @@ I18N = {
         "nav_order": "Tercih Sırası",
         "nav_chats": "İzlenen Sohbetler",
         "nav_history": "Geçmiş & Kota",
+        "nav_about": "Hakkında",
         "collapse_sidebar": "Kenar çubuğunu daralt",
         "open_menu": "Menüyü aç",
         "h1": "Model Failover Kontrolü",
@@ -123,6 +125,17 @@ I18N = {
         "update_auto_downloading": "Otomatik güncelleme: v{latest} indiriliyor…",
         "update_auto_installing": "Güncelleme kuruluyor, uygulama yeniden başlıyor…",
         "update_auto_done": "Güncellendi: v{v}",
+        "about_title": "Hakkında",
+        "about_desc": "OpenCode sohbetlerini izler; bir model hata verdiğinde sıradaki çalışan modeli boş oturumda doğrular ve aktif sohbete uygular. Windows uygulaması ve Android eşlik uygulaması aynı paneli kullanır.",
+        "about_version": "Sürüm",
+        "about_platform": "Platform",
+        "about_platform_win": "Windows uygulaması",
+        "about_platform_web": "Web tarayıcısı",
+        "about_platform_android": "Android uygulaması",
+        "about_update_hint": "Güncelleme tek düğmeyle yapılır; yalnızca bu cihaza uygun dosya gösterilir.",
+        "about_update_btn": "Güncellemeyi kontrol et",
+        "about_source": "Kaynak kodu",
+        "update_mobile_hint": "Yeni sürüm hazır (v{latest}). APK'yı indirip kurun; kurulum bitince telefon uygulaması güncellenir.",
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
         "stale_close": "Sekmeyi kapat",
@@ -149,6 +162,7 @@ I18N = {
         "nav_order": "Priority Order",
         "nav_chats": "Watched Chats",
         "nav_history": "History & Quota",
+        "nav_about": "About",
         "collapse_sidebar": "Collapse sidebar",
         "open_menu": "Open menu",
         "h1": "Model Failover Control",
@@ -259,6 +273,17 @@ I18N = {
         "update_auto_downloading": "Auto-update: downloading v{latest}…",
         "update_auto_installing": "Installing the update, the app is restarting…",
         "update_auto_done": "Updated: v{v}",
+        "about_title": "About",
+        "about_desc": "Watches your OpenCode chats; when a model fails it verifies the next working model in an empty session and applies it to the active chat. The Windows app and the Android companion share this same panel.",
+        "about_version": "Version",
+        "about_platform": "Platform",
+        "about_platform_win": "Windows app",
+        "about_platform_web": "Web browser",
+        "about_platform_android": "Android app",
+        "about_update_hint": "Updates use a single button; only the file for this device is shown.",
+        "about_update_btn": "Check for updates",
+        "about_source": "Source code",
+        "update_mobile_hint": "A new version is ready (v{latest}). Download and install the APK; the phone app updates once installation finishes.",
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
         "stale_close": "Close tab",
@@ -663,9 +688,11 @@ function saveOrder(){const st=document.getElementById('orderStatus');post('/api/
 function resetOrder(){const st=document.getElementById('orderStatus');post('/api/modelorder',{order:[]},()=>{if(st)st.textContent=T.order_default;setTimeout(()=>location.reload(),800);});}
 document.addEventListener('DOMContentLoaded',()=>{
   initDrag();initTouchDrag();initFilters();
+  var ap=document.getElementById('aboutPlatform');
+  if(ap)ap.textContent=/Android/i.test(navigator.userAgent)?T.about_platform_android:(T.is_exe?T.about_platform_win:T.about_platform_web);
   try{
     if(localStorage.getItem('ocd_collapsed')==='1'){document.getElementById('ocShell')?.classList.add('collapsed');document.getElementById('collapseBtn')?.setAttribute('aria-expanded','false');}
-    const v=sessionStorage.getItem('ocd_view');if(v&&['models','order','chats','history'].includes(v))setView(v);
+    const v=sessionStorage.getItem('ocd_view');if(v&&['models','order','chats','history','about'].includes(v))setView(v);
   }catch(e){}
 });
 
@@ -711,12 +738,14 @@ function renderUpdate(d){
   if(!d.ok){setUpdMsg(T.update_error.replace('{err}',d.error||''));return;}
   if(d.has_update){
     var isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    if(d.is_exe&&!isMobile){
+    if(isMobile){
+      if(d.apk_url&&dlA){dlA.href=d.apk_url;dlA.style.display='';}
+      setUpdMsg(T.update_mobile_hint.replace('{latest}',d.latest||''));
+    }else if(d.is_exe){
       if(apply)apply.style.display='';
       setUpdMsg(T.update_available_hint.replace('{latest}',d.latest||'').replace('{current}',d.current||''));
     }else{
       if(d.exe_url&&dlE){dlE.href=d.exe_url;dlE.style.display='';}
-      if(d.apk_url&&dlA){dlA.href=d.apk_url;dlA.style.display='';}
       setUpdMsg(T.update_web_hint);
     }
   }else{
@@ -780,6 +809,7 @@ ICO_CPU = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="c
 ICO_SORT = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 4-4 4 4M7 5v14M21 15l-4 4-4-4M17 19V5"/></svg>'
 ICO_CHAT = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 14a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>'
 ICO_HIST = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>'
+ICO_INFO = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>'
 ICO_SUN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>'
 ICO_MOON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>'
 ICO_MENU = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>'
@@ -1014,8 +1044,10 @@ def render(od, lang="tr"):
                                            "update_err_already_running", "update_ok_toast",
                                            "update_auto_label", "update_auto_hint", "update_auto_on",
                                            "update_auto_off", "update_auto_downloading",
-                                           "update_auto_installing", "update_auto_done")}
+                                           "update_auto_installing", "update_auto_done", "update_mobile_hint",
+                                           "about_platform_win", "about_platform_web", "about_platform_android")}
     js_strings["app_version"] = APP_VERSION
+    js_strings["is_exe"] = bool(getattr(sys, "frozen", False))
 
     html = f"""<!DOCTYPE html><html lang="{lang}" data-bs-theme="light"><head><meta charset="UTF-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1066,6 +1098,12 @@ def render(od, lang="tr"):
             {ICO_HIST}
             <span class="oc-nav-label">{tr(lang, "nav_history")}</span>
             <span class="oc-nav-count">{len(failovers)}</span>
+          </button>
+          <div class="oc-nav-group-title">{tr(lang, "nav_group_sys")}</div>
+          <button type="button" class="oc-nav-btn" data-nav="about" title="{esc(tr(lang, 'nav_about'))}" onclick="setView('about')">
+            {ICO_INFO}
+            <span class="oc-nav-label">{tr(lang, "nav_about")}</span>
+            <span class="oc-nav-count">v{APP_VERSION}</span>
           </button>
         </nav>
 
@@ -1199,24 +1237,28 @@ def render(od, lang="tr"):
             </div>
           </section>
 
-          <section class="oc-view" data-view="history">
+          <section class="oc-view" data-view="about">
             <div class="row g-3">
-              <div class="col-lg-7">
+              <div class="col-lg-8">
                 <div class="card">
-                  <div class="card-header d-flex justify-content-between align-items-center">
-                    <h2 class="card-title">{tr(lang, "hist_title")}</h2>
-                    <span class="text-muted small fw-semibold">{len(failovers)}</span>
+                  <div class="card-body">
+                    <div class="d-flex align-items-center gap-3 mb-3">
+                      <span class="oc-brand-mark" style="width:40px;height:40px;font-size:15px" aria-hidden="true">OC</span>
+                      <div>
+                        <h2 class="card-title mb-0">{tr(lang, "brand")} {tr(lang, "brand_sub")}</h2>
+                        <div class="text-secondary small">v{APP_VERSION} · {tr(lang, "about_title")}</div>
+                      </div>
+                    </div>
+                    <p class="text-secondary mb-3">{tr(lang, "about_desc")}</p>
+                    <div class="oc-update-row"><span>{tr(lang, "about_version")}</span><b>v{APP_VERSION}</b></div>
+                    <div class="oc-update-row"><span>{tr(lang, "about_platform")}</span><b id="aboutPlatform">—</b></div>
+                    <p class="small text-secondary mt-3 mb-3">{tr(lang, "about_update_hint")}</p>
+                    <div class="d-flex gap-2 flex-wrap">
+                      <button class="btn btn-primary btn-sm" id="updBtn" onclick="openUpdate()">{ICO_SYNC}{tr(lang, "about_update_btn")}</button>
+                      <a class="btn btn-outline-secondary btn-sm" href="https://github.com/balyiyen/opencode-failover-dashboard" target="_blank" rel="noopener">{tr(lang, "about_source")}</a>
+                      <a class="btn btn-outline-secondary btn-sm" href="{TELEGRAM_URL}" target="_blank" rel="noopener">{ICO_TG}{tr(lang, "telegram")}</a>
+                    </div>
                   </div>
-                  {hist_body}
-                </div>
-              </div>
-              <div class="col-lg-5">
-                <div class="card">
-                  <div class="card-header d-flex justify-content-between align-items-center">
-                    <h2 class="card-title">{tr(lang, "quota_hist")}</h2>
-                    <span class="text-muted small fw-semibold">{len(qerr)}</span>
-                  </div>
-                  {q_body}
                 </div>
               </div>
             </div>
@@ -1226,7 +1268,6 @@ def render(od, lang="tr"):
         <footer class="oc-footer">
           <span>{tr(lang, "footer", models=len(models), providers=len(grouped), ok=counts.get('ok',0), quota=counts.get('quota',0), chats=len(recent))} · {tr(lang, "no_api_before_error")} · v{APP_VERSION}</span>
           <div class="d-flex gap-2 flex-wrap">
-            <button class="btn btn-sm btn-outline-secondary" id="updBtn" onclick="openUpdate()">{ICO_SYNC}{tr(lang, "update_menu")}</button>
             <a class="btn btn-sm btn-outline-secondary" href="{TELEGRAM_URL}" target="_blank" rel="noopener">{ICO_TG}{tr(lang, "telegram")}</a>
           </div>
         </footer>

@@ -506,9 +506,12 @@ def run_window():
         if quitting["v"] or idle["hidden"] or idle["maximized"]:
             return
         idle["maximized"] = True
+        log("idle_maximize basladi")
         try:
             window.maximize()
-        except Exception:
+            log("idle_maximize tamam")
+        except Exception as e:
+            log("idle_maximize hata: %r" % (e,))
             idle["maximized"] = False
 
     def arm_idle():
@@ -542,11 +545,13 @@ def run_window():
     )
 
     def on_shown(*a):
+        log("on_shown")
         idle["hidden"] = False
         idle["minimized"] = False
         arm_idle()
 
     def on_restored(*a):
+        log("on_restored")
         idle["maximized"] = False
         idle["hidden"] = False
         idle["minimized"] = False
@@ -554,6 +559,7 @@ def run_window():
         save_geometry()
 
     def on_maximized(*a):
+        log("on_maximized")
         idle["maximized"] = True
         idle["minimized"] = False
 
@@ -610,6 +616,7 @@ def run_window():
         os._exit(0)
 
     def on_closing():
+        log("on_closing")
         if quitting["v"]:
             return True
         save_geometry()
@@ -626,6 +633,7 @@ def run_window():
         return False
 
     def on_minimized(*a):
+        log("on_minimized")
         if quitting["v"]:
             return
         idle["hidden"] = True

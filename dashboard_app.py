@@ -210,6 +210,10 @@ def run_window():
                 return
             if u.IsIconic(hwnd):
                 u.ShowWindow(hwnd, 9)  # SW_RESTORE
+            flags = 0x0001 | 0x0002  # SWP_NOSIZE | SWP_NOMOVE
+            # Kisa sure en uste al: on plan izni reddedilse bile gorunur olsun.
+            u.SetWindowPos(hwnd, ctypes.c_void_p(-1), 0, 0, 0, 0, flags)  # TOPMOST
+            u.SetWindowPos(hwnd, ctypes.c_void_p(-2), 0, 0, 0, 0, flags)  # NOTOPMOST
             u.SetForegroundWindow(hwnd)
         except Exception:
             pass
@@ -291,8 +295,6 @@ def run_window():
             window.show()
         except Exception:
             pass
-        # Kucultulmus pencereyi show() tek basina acmaz; Win32 ile geri yukle.
-        bring_to_front()
         try:
             # Son normal konumu geri yukle; maximize/kapla modunu koru.
             if idle["maximized"]:
@@ -304,6 +306,8 @@ def run_window():
                     window.resize(w, h)
         except Exception:
             pass
+        # Kucultulmus pencereyi show() tek basina acmaz; en son one getir.
+        bring_to_front()
         idle["minimized"] = False
         idle["hidden"] = False
         arm_idle()

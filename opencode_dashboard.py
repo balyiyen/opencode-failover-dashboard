@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.5.10"
+APP_VERSION = "1.6.0"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -590,6 +590,549 @@ def cleanup_temp_sessions():
         except Exception:
             pass
     return removed
+
+
+# --------------------------------------------------------------------------
+# Saglayici (API) ekleme / silme — OpenCode sohbeti uzerinden
+# --------------------------------------------------------------------------
+
+API_CHAT_ADD = "apiniz ekleniyor..."
+API_CHAT_DEL = "API siliniyor..."
+API_CHAT_TEST = "API test ediliyor..."
+API_CAPS = {"tools": True, "input": ["text"], "output": ["text"]}
+
+api_job = {
+    "phase": "idle",  # idle|chat|adding|testing|diagnosing|done|error
+    "message": "",
+    "error": "",
+    "diagnosis": "",
+    "provider": "",
+    "model": "",
+    "done": False,
+    "chat": "",
+    "started": 0.0,
+}
+api_job_lock = threading.Lock()
+
+# Bilinen adresler: URL'den saglayici kimligi/adini tahmin etmek icin.
+# (parca, kimlik, ad, paket, varsayilan base URL)
+_API_PRESETS = (
+    ("openrouter.ai", "openrouter", "OpenRouter", None, "https://openrouter.ai/api/v1"),
+    ("api.groq.com", "groq", "Groq", None, "https://api.groq.com/openai/v1"),
+    ("integrate.api.nvidia.com", "nvidia", "NVIDIA NIM", None, "https://integrate.api.nvidia.com/v1"),
+    ("api.deepseek.com", "deepseek", "DeepSeek", None, "https://api.deepseek.com/v1"),
+    ("api.x.ai", "xai", "xAI", None, "https://api.x.ai/v1"),
+    ("api.mistral.ai", "mistral", "Mistral", None, "https://api.mistral.ai/v1"),
+    ("api.openai.com", "openai", "OpenAI", None, "https://api.openai.com/v1"),
+    ("api.anthropic.com", "anthropic", "Anthropic",
+     "@opencode/ai/providers/anthropic", "https://api.anthropic.com"),
+    ("generativelanguage.googleapis.com", "google", "Google Gemini",
+     "@opencode/ai/providers/google", "https://generativelanguage.googleapis.com"),
+    ("api.together", "together", "Together AI", None, ""),
+    ("api.cerebras.ai", "cerebras", "Cerebras", None, ""),
+    ("api.sambanova.ai", "sambanova", "SambaNova", None, ""),
+    ("api.tokenrouter.com", "tokenrouter", "TokenRouter", None, "https://api.tokenrouter.com/v1"),
+    ("11434", "ollama", "Ollama", None, ""),
+    ("1234", "lmstudio", "LM Studio", None, ""),
+    ("8000", "vllm", "vLLM", None, ""),
+)
+API_DEFAULT_PKG = "@opencode/ai/providers/openai-compatible"
+
+
+def opencode_config_path():
+    """OpenCode global ayar dosyasi (JSONC varsa o, yoksa opencode.json)."""
+    home = os.environ.get("USERPROFILE") or os.path.expanduser("~")
+    base = os.path.join(home, ".config", "opencode")
+    for name in ("opencode.json", "opencode.jsonc"):
+        p = os.path.join(base, name)
+        if os.path.isfile(p):
+            return p
+    return os.path.join(base, "opencode.json")
+
+
+def strip_jsonc(text):
+    """JSONC -> JSON: yorumlari ve sondaki virgulleri temizle."""
+    out = []
+    i, n = 0, len(text)
+    in_str = esc_ = False
+    while i < n:
+        c = text[i]
+        if in_str:
+            out.append(c)
+            if esc_:
+                esc_ = False
+            elif c == "\\":
+                esc_ = True
+            elif c == '"':
+                in_str = False
+            i += 1
+            continue
+        if c == '"':
+            in_str = True
+            out.append(c)
+            i += 1
+            continue
+        if text.startswith("//", i):
+            j = text.find("\n", i)
+            if j == -1:
+                break
+            i = j
+            continue
+        if text.startswith("/*", i):
+            j = text.find("*/", i + 2)
+            if j == -1:
+                break
+            i = j + 2
+            continue
+        out.append(c)
+        i += 1
+    return re.sub(r",(\s*[}\]])", r"\1", "".join(out))
+
+
+def read_custom_providers():
+    """Ayar dosyasindaki providers bolumu (API anahtari dahil edilmez)."""
+    try:
+        with open(opencode_config_path(), "r", encoding="utf-8-sig") as f:
+            data = json.loads(strip_jsonc(f.read()) or "{}")
+    except Exception:
+        return []
+    provs = data.get("providers") or {}
+    if not isinstance(provs, dict):
+        return []
+    out = []
+    for pid, info in provs.items():
+        if not isinstance(info, dict):
+            continue
+        settings = info.get("settings") or {}
+        models = info.get("models") or {}
+        out.append({
+            "id": str(pid),
+            "name": str(info.get("name") or pid),
+            "baseURL": str(settings.get("baseURL") or ""),
+            "models": [str(m) for m in models.keys()] if isinstance(models, dict) else [],
+        })
+    out.sort(key=lambda p: p["id"].lower())
+    return out
+
+
+def provider_in_config(pid):
+    return any(p["id"] == pid for p in read_custom_providers())
+
+
+def guess_provider(base_url):
+    """URL'den saglayici kimligi, adi ve paketini tahmin et."""
+    raw = (base_url or "").strip()
+    try:
+        host = urllib.parse.urlparse(raw if "//" in raw else "//" + raw).netloc.lower()
+    except Exception:
+        host = raw.lower()
+    for needle, pid, name, pkg, default in _API_PRESETS:
+        if needle in host:
+            return {"provider_id": pid, "provider_name": name,
+                    "package": pkg or API_DEFAULT_PKG,
+                    "base_url": default or raw}
+    first = host.split(":")[0].split(".")[0] if host else ""
+    pid = re.sub(r"[^a-z0-9_-]+", "-", first).strip("-") or "api"
+    if pid in ("api", "www"):
+        pid = "myapi"
+    return {"provider_id": pid, "provider_name": pid,
+            "package": API_DEFAULT_PKG, "base_url": raw}
+
+
+def _base_variants(base):
+    b = (base or "").strip().rstrip("/")
+    if not b:
+        return []
+    if not b.startswith(("http://", "https://")):
+        b = "https://" + b
+    out = [b]
+    if not b.endswith("/v1"):
+        out.append(b + "/v1")
+    return out
+
+
+def probe_api(base_url, api_key=""):
+    """Base URL + anahtarla model listesini cek; tahminleri de dondur."""
+    guess = guess_provider(base_url)
+    base = (base_url or "").strip()
+    if not base:
+        return {"ok": False, "error": "Base URL gerekli", "guess": guess}
+    last_err = ""
+    used = ""
+    for cand in _base_variants(base):
+        used = cand
+        headers = {"Accept": "application/json"}
+        if api_key:
+            headers["Authorization"] = "Bearer " + str(api_key)
+        try:
+            req = urllib.request.Request(cand + "/models", headers=headers)
+            with urllib.request.urlopen(req, timeout=15) as r:
+                raw = r.read(3_000_000)
+            data = json.loads(raw or b"{}")
+            items = data.get("data") if isinstance(data, dict) else data
+            ids = []
+            for it in items or []:
+                if isinstance(it, dict) and it.get("id"):
+                    ids.append(str(it["id"]))
+                elif isinstance(it, str):
+                    ids.append(it)
+            if ids:
+                return {"ok": True, "base_url": cand, "models": ids[:800], "guess": guess}
+            last_err = "Model listesi boş döndü"
+        except urllib.error.HTTPError as e:
+            body = ""
+            try:
+                body = e.read().decode("utf-8", "ignore")[:200]
+            except Exception:
+                pass
+            last_err = ("HTTP %s %s %s" % (e.code, e.reason, body)).strip()
+        except Exception as e:
+            last_err = str(e)[:200]
+    return {"ok": False, "error": last_err or "Bağlantı kurulamadı",
+            "base_url": used or base, "guess": guess}
+
+
+def _unique_provider_id(pid):
+    existing = {p["id"].lower() for p in read_custom_providers()}
+    base = re.sub(r"[^a-z0-9_-]+", "-", (pid or "api").lower()).strip("-") or "api"
+    cand, n = base, 2
+    while cand.lower() in existing:
+        cand = "%s-%d" % (base, n)
+        n += 1
+    return cand
+
+
+def _api_job_set(**kw):
+    with api_job_lock:
+        api_job.update(kw)
+
+
+def api_job_status():
+    with api_job_lock:
+        return dict(api_job)
+
+
+def _api_job_busy():
+    with api_job_lock:
+        return api_job.get("phase") not in ("idle", "done", "error")
+
+
+def _api_session(title):
+    os.makedirs(PROBE_DIR, exist_ok=True)
+    body = {
+        "title": title,
+        "location": {"directory": PROBE_DIR},
+        # Otomasyon: araç izinlerini soru sormadan ver (sohbet is bitince silinir).
+        "permissions": [{"action": "*", "resource": "*", "effect": "allow"}],
+    }
+    # Bos oturum varsayilan (bayat) modelle acilabilir; panelin calisan modelini ver.
+    pid, mid = _diag_model()
+    if pid and mid:
+        body["model"] = {"id": mid, "providerID": pid}
+    return api("POST", "/api/session", body, timeout=20)["data"]["id"]
+
+
+def _wait_turn(sid, idle_before, start, timeout=300):
+    """Yeni turun bitmesini bekle; (basarili, hata, metin) dondur."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        try:
+            msgs = api("GET", f"/api/session/{sid}/message", timeout=15).get("data") or []
+        except Exception as e:
+            return False, {"message": str(e)[:200]}, ""
+        fresh = chronological([m for m in msgs
+                               if (m.get("time") or {}).get("created", 0) > idle_before])
+        idles = [m for m in fresh if m.get("type") == "idle"
+                 and (m.get("time") or {}).get("created", 0) >= start - 1500]
+        if idles:
+            idle = idles[-1]
+            assistants = [m for m in fresh if m.get("type") == "assistant"]
+            text = "\n".join(
+                str(p.get("text") or "")
+                for m in assistants[-4:]
+                for p in (m.get("content") or [])
+                if isinstance(p, dict) and p.get("type") == "text"
+            ).strip()
+            err = idle.get("error") or ((assistants[-1] if assistants else {}).get("error"))
+            ok = idle.get("outcome") == "succeeded" and not err
+            return ok, err or {}, text
+        time.sleep(1)
+    return False, {"message": "Zaman aşımı"}, ""
+
+
+def api_ask(sid, text, timeout=300):
+    """Sohbete mesaj gonder ve turun bitmesini bekle."""
+    try:
+        before = api("GET", f"/api/session/{sid}/message", timeout=15).get("data") or []
+    except Exception:
+        before = []
+    idle_before = max([(m.get("time") or {}).get("created", 0)
+                       for m in before if m.get("type") == "idle"], default=0)
+    resp = api("POST", f"/api/session/{sid}/prompt", {"text": text}, timeout=20)
+    start = ((resp.get("data") or {}).get("time") or {}).get("created") or now_ms()
+    ok, err, txt = _wait_turn(sid, idle_before, start, timeout)
+    if not ok and str((err or {}).get("message")) == "Zaman aşımı":
+        # Ulasilamayan saglayici sonsuz deneme yapabilir; turu kes ve son durumu al.
+        stop_turn(sid)
+        ok2, err2, txt2 = _wait_turn(sid, idle_before, start, 25)
+        if txt2:
+            txt = txt2
+        if err2 and str((err2 or {}).get("message")) != "Zaman aşımı":
+            err = err2
+        if ok2:
+            return ok2, err2, txt2
+    return ok, err, txt
+
+
+def stop_turn(sid):
+    """Calisan turu kes (hata/askida kalan islemler icin)."""
+    try:
+        api("POST", f"/api/session/{sid}/interrupt", {}, timeout=10)
+    except Exception:
+        pass
+
+
+def _set_session_model(sid, pid, mid, tries=12):
+    """Yeni saglayici yuklenene kadar model secimini dene."""
+    last = ""
+    for i in range(tries):
+        try:
+            api("POST", f"/api/session/{sid}/model",
+                {"model": {"id": mid, "providerID": pid}}, timeout=15)
+            return True, ""
+        except ApiError as e:
+            last = str(e.body or e)[:200]
+            if e.status not in (400, 404, 409):
+                return False, last
+        except Exception as e:
+            last = str(e)[:200]
+            return False, last
+        time.sleep(1.5)
+    return False, last
+
+
+def _err_text(err):
+    if isinstance(err, dict):
+        msg = str(err.get("message") or err.get("body") or err.get("type") or "")
+        status = err.get("status")
+        if status and str(status) not in msg:
+            msg = ("%s %s" % (status, msg)).strip()
+        return msg[:400]
+    return str(err or "")[:400]
+
+
+def _diag_model():
+    """Hata teshisi icin bilinen calisan model (providerID, modelID)."""
+    with state_lock:
+        key = state.get("last_good_key") or ""
+    if key and "::" in key:
+        p, m = key.split("::", 1)
+        if p and m:
+            return p, m
+    try:
+        psid = get_primary_session()
+        if psid:
+            ref = current_model(psid) or {}
+            if ref.get("providerID") and ref.get("id"):
+                return ref["providerID"], ref["id"]
+    except Exception:
+        pass
+    try:
+        models = get_models()
+        if models:
+            return models[0].get("providerID", ""), models[0].get("id", "")
+    except Exception:
+        pass
+    return "", ""
+
+
+def _diagnose(sid, err_msg):
+    """Ayni sohbette calisan modelle kisa sebep + cozum iste."""
+    pid, mid = _diag_model()
+    if not pid or not mid:
+        return ""
+    try:
+        ok, _why = _set_session_model(sid, pid, mid, tries=3)
+        if not ok:
+            return ""
+        prompt = (
+            "Şu API hatasını kısaca açıkla:\n"
+            "%s\n\n"
+            "Yalnızca en fazla 2 cümle yaz: sebep ve çözüm. Selamlama, kendini "
+            "tanıtma, başlık veya madde işareti kullanma. Türkçe yaz."
+            % err_msg
+        )
+        ok, err, txt = api_ask(sid, prompt, timeout=150)
+        return txt.strip()[:600] if ok else ""
+    except Exception:
+        return ""
+
+
+def _provider_payload(pid, name, base, key, models, package=None):
+    return {
+        "name": name,
+        "package": package or API_DEFAULT_PKG,
+        "settings": {"baseURL": base, "apiKey": key},
+        "models": {str(m): {"name": str(m), "capabilities": dict(API_CAPS)} for m in models},
+    }
+
+
+def _run_api_add(pid, name, base, key, models, package=None):
+    sid = ""
+    try:
+        _api_job_set(phase="chat", message="OpenCode'ta sohbet açılıyor...",
+                     provider=pid, model=models[0], done=False,
+                     error="", diagnosis="", started=time.time())
+        sid = _api_session(API_CHAT_ADD)
+        _api_job_set(phase="adding", chat=sid, message="API ekleniyor...")
+        payload = _provider_payload(pid, name, base, key, models, package)
+        cfg = opencode_config_path()
+        prompt = (
+            "Bu bir otomasyon görevidir; kullanıcıya soru sorma, doğrudan uygula.\n"
+            "OpenCode ayar dosyası: %s\n"
+            "Görev: \"providers\" nesnesine \"%s\" anahtarlı sağlayıcıyı ekle.\n"
+            "Eklenecek değer (JSON):\n%s\n"
+            "Kurallar:\n"
+            "- Dosya yoksa {\"$schema\":\"https://opencode.ai/config.json\",\"providers\":{}} "
+            "iskeletiyle oluştur.\n"
+            "- Önce aynı klasöre .bak-YYYYMMDD-HHMMSS ekli bir yedek al.\n"
+            "- Diğer tüm ayarları aynen koru; yalnızca bu sağlayıcıyı ekle.\n"
+            "- Dosyayı geçerli JSON olarak kaydet.\n"
+            "- API anahtarını yanıtında yazma.\n"
+            "Bitince yalnızca TAMAM yaz; ekleyemezsen HATA: kısa sebep yaz."
+            % (cfg, pid, json.dumps(payload, ensure_ascii=False, indent=2))
+        )
+        ok, err, txt = api_ask(sid, prompt, timeout=300)
+        if not provider_in_config(pid):
+            # Ajan eklememis ya da yarim birakmis: bir kez daha, net sekilde iste.
+            ok, err, txt = api_ask(
+                sid,
+                "Ayar dosyasında providers.%s hâlâ yok. Lütfen şimdi ekle ve "
+                "yalnızca TAMAM yaz." % pid,
+                timeout=180,
+            )
+        if not provider_in_config(pid):
+            _api_job_set(
+                phase="error", done=True,
+                message="API eklenemedi.",
+                error=(txt or _err_text(err) or "Sağlayıcı ayar dosyasına yazılmadı")[:400],
+                diagnosis="",
+            )
+            return
+        _api_job_set(phase="testing", message="Test mesajı gönderiliyor...")
+        ok, why = _set_session_model(sid, pid, models[0])
+        if not ok:
+            _api_job_set(phase="error", done=True,
+                         message="API eklendi ama model seçilemedi.",
+                         error=(why or "Model OpenCode tarafından tanınmadı")[:400],
+                         diagnosis=_diagnose(sid, why))
+            return
+        ok, err, txt = api_ask(sid, TEST_TEXT, timeout=240)
+        if ok and txt:
+            _api_job_set(phase="done", done=True,
+                         message="Api eklendi, çalışıyor.",
+                         error="", diagnosis="")
+            return
+        err_msg = _err_text(err) or txt[:300] or "Yanıt alınamadı"
+        _api_job_set(phase="diagnosing", message="Hata açıklanıyor...", error=err_msg[:400])
+        diag = _diagnose(sid, err_msg)
+        _api_job_set(phase="error", done=True,
+                     message="API eklendi ama test başarısız.",
+                     error=err_msg[:400], diagnosis=diag)
+    except Exception as e:
+        _api_job_set(phase="error", done=True, message="API ekleme başarısız.",
+                     error=str(e)[:400], diagnosis="")
+    finally:
+        if sid:
+            drop_session(sid)  # Kullanici istegi: sohbet is bitince silinir.
+        _api_job_set(chat="", started=0.0)
+
+
+def _run_api_del(pid):
+    sid = ""
+    try:
+        _api_job_set(phase="chat", message="OpenCode'ta sohbet açılıyor...",
+                     provider=pid, model="", done=False, error="", diagnosis="",
+                     started=time.time())
+        sid = _api_session(API_CHAT_DEL)
+        _api_job_set(phase="adding", chat=sid, message="API siliniyor...")
+        cfg = opencode_config_path()
+        prompt = (
+            "Bu bir otomasyon görevidir; kullanıcıya soru sorma, doğrudan uygula.\n"
+            "OpenCode ayar dosyası: %s\n"
+            "Görev: \"providers\" nesnesinden \"%s\" anahtarını tamamen kaldır.\n"
+            "Kurallar: önce .bak-YYYYMMDD-HHMMSS yedeği al, diğer tüm ayarları koru, "
+            "dosyayı geçerli JSON olarak kaydet.\n"
+            "Bitince yalnızca TAMAM yaz; yapamazsan HATA: kısa sebep yaz."
+            % (cfg, pid)
+        )
+        ok, err, txt = api_ask(sid, prompt, timeout=180)
+        if provider_in_config(pid):
+            _api_job_set(phase="error", done=True, message="API silinemedi.",
+                         error=(txt or _err_text(err) or "Sağlayıcı ayarlarda duruyor")[:400],
+                         diagnosis="")
+            return
+        _api_job_set(phase="done", done=True,
+                     message="API silindi: %s" % pid, error="", diagnosis="")
+    except Exception as e:
+        _api_job_set(phase="error", done=True, message="API silme başarısız.",
+                     error=str(e)[:400], diagnosis="")
+    finally:
+        if sid:
+            drop_session(sid)
+        _api_job_set(chat="", started=0.0)
+
+
+def _run_api_test(pid, mid):
+    sid = ""
+    try:
+        _api_job_set(phase="chat", message="OpenCode'ta sohbet açılıyor...",
+                     provider=pid, model=mid, done=False, error="", diagnosis="",
+                     started=time.time())
+        sid = _api_session(API_CHAT_TEST)
+        _api_job_set(phase="testing", chat=sid, message="Test mesajı gönderiliyor...")
+        ok, why = _set_session_model(sid, pid, mid)
+        if not ok:
+            _api_job_set(phase="error", done=True, message="Model seçilemedi.",
+                         error=(why or "Model tanınmadı")[:400],
+                         diagnosis=_diagnose(sid, why))
+            return
+        ok, err, txt = api_ask(sid, TEST_TEXT, timeout=240)
+        if ok and txt:
+            _api_job_set(phase="done", done=True,
+                         message="API çalışıyor: %s" % mid, error="", diagnosis="")
+            return
+        err_msg = _err_text(err) or txt[:300] or "Yanıt alınamadı"
+        _api_job_set(phase="diagnosing", message="Hata açıklanıyor...", error=err_msg[:400])
+        diag = _diagnose(sid, err_msg)
+        _api_job_set(phase="error", done=True, message="Test başarısız.",
+                     error=err_msg[:400], diagnosis=diag)
+    except Exception as e:
+        _api_job_set(phase="error", done=True, message="Test başarısız.",
+                     error=str(e)[:400], diagnosis="")
+    finally:
+        if sid:
+            drop_session(sid)
+        _api_job_set(chat="", started=0.0)
+
+
+def start_api_job(kind, **kw):
+    """Tek seferde bir API islemi; arka planda calisir."""
+    if _api_job_busy():
+        return {"ok": False, "busy": True, "job": api_job_status()}
+    _api_job_set(phase="chat", message="Hazırlanıyor...", error="", diagnosis="",
+                 done=False, chat="", provider=kw.get("pid", ""),
+                 model=(kw.get("models") or [""])[0] if kw.get("models") else kw.get("mid", ""),
+                 started=time.time())
+    if kind == "add":
+        t = threading.Thread(target=_run_api_add, daemon=True, kwargs=kw)
+    elif kind == "del":
+        t = threading.Thread(target=_run_api_del, daemon=True, kwargs={"pid": kw["pid"]})
+    else:
+        t = threading.Thread(target=_run_api_test, daemon=True,
+                             kwargs={"pid": kw["pid"], "mid": kw["mid"]})
+    t.start()
+    return {"ok": True}
 
 
 def is_failure(msg):
@@ -2185,6 +2728,34 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 state.setdefault("update", {})["just_updated"] = ""
                 save_state()
             return self._json({"ok": True})
+        if self.path == "/api/api-probe":
+            # Base URL + anahtar ile /models listesini cek (telefon/panel burada
+            # dogrudan disariya cikmaz; CORS derdi olmaz).
+            return self._json(probe_api(str(body.get("base_url") or ""),
+                                        str(body.get("api_key") or "")))
+        if self.path == "/api/api-add":
+            base = str(body.get("base_url") or "").strip()
+            key = str(body.get("api_key") or "").strip()
+            models = [str(m) for m in (body.get("models") or []) if str(m).strip()]
+            if not base or not models:
+                return self._json({"ok": False, "error": "Base URL ve model gerekli"}, 400)
+            pid = str(body.get("provider_id") or "").strip() or guess_provider(base)["provider_id"]
+            pid = _unique_provider_id(pid)
+            name = str(body.get("provider_name") or "").strip() or pid
+            package = str(body.get("package") or "").strip() or None
+            return self._json(start_api_job("add", pid=pid, name=name, base=base,
+                                            key=key, models=models, package=package))
+        if self.path == "/api/api-test":
+            pid = str(body.get("provider_id") or "").strip()
+            mid = str(body.get("model") or "").strip()
+            if not pid or not mid:
+                return self._json({"ok": False, "error": "Sağlayıcı ve model gerekli"}, 400)
+            return self._json(start_api_job("test", pid=pid, mid=mid))
+        if self.path == "/api/api-del":
+            pid = str(body.get("provider_id") or "").strip()
+            if not pid:
+                return self._json({"ok": False, "error": "Sağlayıcı gerekli"}, 400)
+            return self._json(start_api_job("del", pid=pid))
         self.send_error(404)
 
     def do_GET(self):
@@ -2240,6 +2811,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         if route == "/api/modelorder":
             with state_lock:
                 return self._json({"ok": True, "order": list(state.get("model_order", []))})
+        if route == "/api/api-list":
+            return self._json({"ok": True, "providers": read_custom_providers()})
+        if route == "/api/api-job":
+            return self._json({"ok": True, "job": api_job_status()})
         if route == "/api/status":
             with state_lock:
                 d = {

@@ -28,6 +28,9 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 - 📱 **Telefon/LAN erişimi (isteğe bağlı)** – `--lan` ile başlatınca panelden ağınızdaki başka cihazlar da açabilir.
 - 📦 **Ek bağımlılık yok** – yalnızca Python standart kütüphanesi.
 - 🔄 **Otomatik güncelleme** – Windows EXE yeni sürümü arka planda kontrol eder, sessizce indirip kurar ve kendini yeniden başlatır; panelde/tepside kısa bir "güncelleniyor" bildirimi görünür. Güncelleme penceresindeki **Otomatik güncelle** anahtarını kapatabilir ya da **Güncelleme** düğmesiyle tek tıkla güncelleyebilirsiniz. Tarayıcı/APK indirme bağlantısı gösterir; telefon uygulaması PC panelini yüklediği için arayüzü PC uygulamasıyla birlikte güncellenir.
+- 🔑 **API ekle (yeni)** – sol menüden **API ekle** sayfasını açın; yalnızca Base URL ve API anahtarını girin. Desteklenen sağlayıcıların model listesi `/models` ucundan otomatik çekilir ve seçtirilir (yazım hatası olmaz), isterseniz modeli elle yazabilirsiniz. **Kaydet**'e bastığınızda panel OpenCode'ta bir sohbet açar, sağlayıcıyı o sohbet üzerinden ayar dosyasına ekler, `selamün aleyküm, sen kimsin?` ile test eder ve sonucu gösterir. Test başarısız olursa aynı sohbette panelin son çalışan modeli hatanın sebebini ve çözümünü 1-2 cümleyle anlatır. Eklenen API'ler sağdaki listede görünür; **Test** ve **Sil** de sohbet üzerinden yapılır, iş bitince sohbet silinir.
+
+![API ekle sayfası](docs/api-add.jpeg)
 
 ## Gereksinimler
 
@@ -52,7 +55,7 @@ Yollar ve süreç yönetimi Windows'a özeldir. Çekirdek API mantığı taşın
 
 ### 🖱️ Tek tıkla Windows (EXE)
 
-[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.5.10.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
+[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.6.0.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
 
 Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller "OpenCode Dashboard.spec"` (spec, sürümü `APP_VERSION` değerinden alır).
 

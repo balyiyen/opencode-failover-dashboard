@@ -65,6 +65,9 @@ OpenCode server and never sends your data to a third-party service.
   from another device on your network.
 - 📦 **No extra dependencies** – Python standard library only.
 - 🔄 **Automatic updates** – the Windows EXE checks for a new version in the background, downloads and installs it silently, and restarts itself; a short toast/tray notice shows it is updating. Turn it off with the **Auto-update** switch in the Update dialog, or press **Update** to do it in one click. Browsers/APK get download links (the phone app loads the PC dashboard, so its UI updates with the PC app).
+- 🔑 **Add API (new)** – open **Add API** in the sidebar and enter only the base URL and API key. Model lists of known providers are fetched from their `/models` endpoint and picked from a dropdown (no typos); you can also type a model by hand. **Save** makes the panel open a chat in OpenCode, add the provider to the config through that chat, test it with `selamün aleyküm, sen kimsin?` and show the result. If the test fails, the same chat asks the panel's last working model to explain the cause and fix in 1–2 sentences. Added APIs are listed on the right; **Test** and **Delete** also run through a chat, which is deleted when the job finishes.
+
+![Add API page](docs/api-add.jpeg)
 
 ## Requirements
 
@@ -91,7 +94,7 @@ could be ported, but that is not supported out of the box.
 
 ### 🖱️ One-click Windows (EXE)
 
-Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.5.10.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
+Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.6.0.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
 terminal, or dependencies are needed: it opens its own window, starts
 OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
 Closing the window leaves the app running in the tray; use tray → **Exit** to quit.

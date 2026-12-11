@@ -14,6 +14,7 @@ I18N = {
         "nav_order": "Tercih Sırası",
         "nav_chats": "İzlenen Sohbetler",
         "nav_history": "Geçmiş & Kota",
+        "nav_api": "API ekle",
         "nav_about": "Hakkında",
         "collapse_sidebar": "Kenar çubuğunu daralt",
         "open_menu": "Menüyü aç",
@@ -134,7 +135,40 @@ I18N = {
         "about_platform_android": "Android uygulaması",
         "about_update_hint": "Güncelleme tek düğmeyle yapılır; yalnızca bu cihaza uygun dosya gösterilir.",
         "about_update_btn": "Güncellemeyi kontrol et",
-        "about_source": "Kaynak kodu",
+        "about_source": "GitHub",
+        "api_title": "API ekle",
+        "api_desc": "Base URL ve API anahtarını gir; model listesi sağlayıcıdan otomatik çekilir. Kaydettiğinde panel OpenCode'ta bir sohbet açar, API'yi o sohbet üzerinden ekler ve test eder. İş bitince sohbet silinir.",
+        "api_base_url": "Base URL",
+        "api_base_ph": "https://api.ornek.com/v1",
+        "api_key": "API anahtarı",
+        "api_key_ph": "sk-...",
+        "api_fetch": "Modelleri getir",
+        "api_fetching": "Modeller getiriliyor…",
+        "api_fetched": "{n} model bulundu · sağlayıcı tahmini: {p}",
+        "api_models": "Model",
+        "api_models_hint": "Listeden seç; listede yoksa alttaki alana elle yazabilirsin.",
+        "api_manual": "Modeli elle yaz",
+        "api_manual_ph": "ornek-model-adi",
+        "api_provider": "Sağlayıcı kimliği",
+        "api_provider_name": "Sağlayıcı adı",
+        "api_provider_hint": "URL'den tahmin edildi; istersen değiştir.",
+        "api_save": "Kaydet",
+        "api_list_title": "Eklenen API'ler",
+        "api_list_empty": "Henüz API eklenmedi.",
+        "api_test": "Test et",
+        "api_del": "Sil",
+        "api_err_base": "Base URL ve bir model gerekli.",
+        "api_probe_err": "Modeller alınamadı: {err}",
+        "api_phase_chat": "Sohbet açılıyor…",
+        "api_phase_adding": "API ekleniyor…",
+        "api_phase_testing": "Test ediliyor…",
+        "api_phase_diagnosing": "Hata inceleniyor…",
+        "api_phase_done": "Tamam",
+        "api_phase_error": "Hata",
+        "api_confirm_del": "“{p}” silinsin mi?",
+        "api_busy": "Başka bir API işlemi sürüyor; bitmesini bekle.",
+        "api_working_note": "İşlemler OpenCode sohbeti üzerinden yapılır; panel ayar dosyasına doğrudan yazmaz.",
+        "api_test_hint": "Test için model adı:",
         "update_mobile_hint": "Yeni sürüm hazır (v{latest}). APK'yı indirip kurun; kurulum bitince telefon uygulaması güncellenir.",
         "stale_title": "Panel başka bir sekmede açık",
         "stale_desc": "Bu eski sekme devre dışı bırakıldı. Tarayıcı izin verirse otomatik kapanır; kapanmazsa aşağıdaki düğmeyle kapatabilirsiniz.",
@@ -162,6 +196,7 @@ I18N = {
         "nav_order": "Priority Order",
         "nav_chats": "Watched Chats",
         "nav_history": "History & Quota",
+        "nav_api": "Add API",
         "nav_about": "About",
         "collapse_sidebar": "Collapse sidebar",
         "open_menu": "Open menu",
@@ -282,7 +317,40 @@ I18N = {
         "about_platform_android": "Android app",
         "about_update_hint": "Updates use a single button; only the file for this device is shown.",
         "about_update_btn": "Check for updates",
-        "about_source": "Source code",
+        "about_source": "GitHub",
+        "api_title": "Add API",
+        "api_desc": "Enter the base URL and API key; the model list is fetched from the provider. When you save, the panel opens a chat in OpenCode, adds the API through that chat and tests it. The chat is deleted when the job finishes.",
+        "api_base_url": "Base URL",
+        "api_base_ph": "https://api.example.com/v1",
+        "api_key": "API key",
+        "api_key_ph": "sk-...",
+        "api_fetch": "Fetch models",
+        "api_fetching": "Fetching models…",
+        "api_fetched": "{n} models found · guessed provider: {p}",
+        "api_models": "Model",
+        "api_models_hint": "Pick from the list; if it is missing, type it in the field below.",
+        "api_manual": "Type model manually",
+        "api_manual_ph": "example-model-name",
+        "api_provider": "Provider id",
+        "api_provider_name": "Provider name",
+        "api_provider_hint": "Guessed from the URL; change it if you want.",
+        "api_save": "Save",
+        "api_list_title": "Added APIs",
+        "api_list_empty": "No API added yet.",
+        "api_test": "Test",
+        "api_del": "Delete",
+        "api_err_base": "Base URL and a model are required.",
+        "api_probe_err": "Could not fetch models: {err}",
+        "api_phase_chat": "Opening chat…",
+        "api_phase_adding": "Adding API…",
+        "api_phase_testing": "Testing…",
+        "api_phase_diagnosing": "Diagnosing the error…",
+        "api_phase_done": "Done",
+        "api_phase_error": "Error",
+        "api_confirm_del": "Delete “{p}”?",
+        "api_busy": "Another API job is running; please wait.",
+        "api_working_note": "Jobs run through an OpenCode chat; the panel never writes the config file directly.",
+        "api_test_hint": "Model to test:",
         "update_mobile_hint": "A new version is ready (v{latest}). Download and install the APK; the phone app updates once installation finishes.",
         "stale_title": "Dashboard is open in another tab",
         "stale_desc": "This older tab is no longer active. It will close automatically if allowed, or you can close it below.",
@@ -518,6 +586,7 @@ function setView(name){
     if(on)b.setAttribute('aria-current','page'); else b.removeAttribute('aria-current');
   });
   try{sessionStorage.setItem('ocd_view',name);}catch(e){}
+  if(name==='api'&&typeof apiRefresh==='function')apiRefresh();
   closeDrawer();
 }
 function toggleSidebar(){
@@ -692,7 +761,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(ap)ap.textContent=/Android/i.test(navigator.userAgent)?T.about_platform_android:(T.is_exe?T.about_platform_win:T.about_platform_web);
   try{
     if(localStorage.getItem('ocd_collapsed')==='1'){document.getElementById('ocShell')?.classList.add('collapsed');document.getElementById('collapseBtn')?.setAttribute('aria-expanded','false');}
-    const v=sessionStorage.getItem('ocd_view');if(v&&['models','order','chats','history','about'].includes(v))setView(v);
+    const v=sessionStorage.getItem('ocd_view');if(v&&['models','order','chats','history','about','api'].includes(v))setView(v);
   }catch(e){}
 });
 
@@ -802,6 +871,149 @@ function pollUpdate(){
     _updTimer=null;
   }).catch(function(){_updTimer=setTimeout(pollUpdate,1500);});
 }
+
+// ---------------------------------------------------------------------------
+// API ekle / listele / test / sil  (isler OpenCode sohbeti uzerinden yurur)
+// ---------------------------------------------------------------------------
+var _apiTimer=null,_apiModels=[],_apiBusy=false;
+function apiEsc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function apiEl(id){return document.getElementById(id);}
+function apiStatus(msg,cls){var e=apiEl('apiStatus');if(!e)return;e.className='small '+(cls||'text-secondary');e.textContent=msg||'';}
+function apiBtn(id,on){var b=apiEl(id);if(b)b.disabled=!!on;}
+function apiFillModels(list){
+  var sel=apiEl('apiModel');if(!sel)return;
+  sel.innerHTML='';
+  (list||[]).forEach(function(m){
+    var o=document.createElement('option');o.value=m;o.textContent=m;sel.appendChild(o);
+  });
+  if(!list||!list.length){var o=document.createElement('option');o.value='';o.textContent='—';sel.appendChild(o);}
+}
+function apiProbe(){
+  var base=(apiEl('apiBase')||{}).value||'';
+  var key=(apiEl('apiKey')||{}).value||'';
+  if(!base.trim()){apiStatus(T.api_err_base,'text-danger');return;}
+  apiStatus(T.api_fetching);
+  apiBtn('apiFetchBtn',true);
+  fetch('/api/api-probe',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({base_url:base.trim(),api_key:key})})
+  .then(function(r){return r.json();}).then(function(d){
+    apiBtn('apiFetchBtn',false);
+    if(!d.ok){apiStatus((T.api_probe_err||'{err}').replace('{err}',d.error||''),'text-danger');return;}
+    _apiModels=d.models||[];
+    apiFillModels(_apiModels);
+    var g=d.guess||{};
+    if(apiEl('apiProv')&&g.provider_id)apiEl('apiProv').value=g.provider_id;
+    if(apiEl('apiProvName')&&g.provider_name)apiEl('apiProvName').value=g.provider_name;
+    if(apiEl('apiBase')&&d.base_url)apiEl('apiBase').value=d.base_url;
+    apiStatus((T.api_fetched||'{n}').replace('{n}',_apiModels.length)
+      .replace('{p}',g.provider_name||g.provider_id||''),'text-success');
+  }).catch(function(e){apiBtn('apiFetchBtn',false);apiStatus(String(e),'text-danger');});
+}
+function apiSave(){
+  var base=((apiEl('apiBase')||{}).value||'').trim();
+  var key=((apiEl('apiKey')||{}).value||'').trim();
+  var manual=((apiEl('apiManual')||{}).value||'').trim();
+  var sel=(apiEl('apiModel')||{}).value||'';
+  var mid=manual||sel;
+  if(!base||!mid){apiStatus(T.api_err_base,'text-danger');return;}
+  var body={base_url:base,api_key:key,models:[mid],
+    provider_id:((apiEl('apiProv')||{}).value||'').trim(),
+    provider_name:((apiEl('apiProvName')||{}).value||'').trim()};
+  apiStatus(T.api_phase_chat);
+  apiBtn('apiSaveBtn',true);
+  fetch('/api/api-add',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)})
+  .then(function(r){return r.json();}).then(function(d){
+    if(d.busy){apiStatus(T.api_busy,'text-warning');apiBtn('apiSaveBtn',false);return;}
+    if(!d.ok){apiStatus(d.error||'Hata','text-danger');apiBtn('apiSaveBtn',false);return;}
+    apiPollJob();
+  }).catch(function(e){apiStatus(String(e),'text-danger');apiBtn('apiSaveBtn',false);});
+}
+function apiTest(pid,mid){
+  apiStatus(T.api_phase_chat+' '+mid);
+  fetch('/api/api-test',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({provider_id:pid,model:mid})})
+  .then(function(r){return r.json();}).then(function(d){
+    if(d.busy){apiStatus(T.api_busy,'text-warning');return;}
+    if(!d.ok){apiStatus(d.error||'Hata','text-danger');return;}
+    apiPollJob();
+  }).catch(function(e){apiStatus(String(e),'text-danger');});
+}
+function apiDel(pid){
+  if(!confirm((T.api_confirm_del||'{p}').replace('{p}',pid)))return;
+  apiStatus(T.api_phase_adding);
+  fetch('/api/api-del',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({provider_id:pid})})
+  .then(function(r){return r.json();}).then(function(d){
+    if(d.busy){apiStatus(T.api_busy,'text-warning');return;}
+    if(!d.ok){apiStatus(d.error||'Hata','text-danger');return;}
+    apiPollJob();
+  }).catch(function(e){apiStatus(String(e),'text-danger');});
+}
+function apiPhaseText(j){
+  var p=j.phase||'';
+  if(p==='chat')return T.api_phase_chat;
+  if(p==='adding')return T.api_phase_adding;
+  if(p==='testing')return T.api_phase_testing;
+  if(p==='diagnosing')return T.api_phase_diagnosing;
+  if(p==='done')return T.api_phase_done;
+  if(p==='error')return T.api_phase_error;
+  return '';
+}
+function apiPollJob(){
+  if(_apiTimer){clearTimeout(_apiTimer);_apiTimer=null;}
+  fetch('/api/api-job').then(function(r){return r.json();}).then(function(d){
+    var j=(d&&d.job)||{};
+    var busy=j.phase&&['idle','done','error'].indexOf(j.phase)<0;
+    _apiBusy=!!busy;
+    apiBtn('apiSaveBtn',busy);
+    var line=apiPhaseText(j);
+    if((j.phase==='done'||j.phase==='error')&&j.message)line=j.message;
+    if(j.error)line+=' — '+(j.error||'');
+    apiStatus(line,(j.phase==='error'?'text-danger':(j.phase==='done'?'text-success':'text-secondary')));
+    if(j.diagnosis){
+      var box=apiEl('apiDiag');
+      if(!box){
+        var host=apiEl('apiDiagHost');
+        if(host){box=document.createElement('div');box.id='apiDiag';box.className='alert alert-warning small mt-3 mb-0';host.appendChild(box);}
+      }
+      if(box)box.textContent=j.diagnosis;
+    }
+    if(busy){_apiTimer=setTimeout(apiPollJob,1200);return;}
+    if(j.phase==='done'||j.phase==='error'){apiRefresh();}
+  }).catch(function(){_apiTimer=setTimeout(apiPollJob,2000);});
+}
+function apiRefresh(){
+  fetch('/api/api-list').then(function(r){return r.json();}).then(function(d){
+    var list=(d&&d.providers)||[];
+    var host=apiEl('apiList'),empty=apiEl('apiListEmpty');
+    if(!host)return;
+    if(empty)empty.style.display=list.length?'none':'';
+    host.innerHTML='';
+    list.forEach(function(p){
+      var row=document.createElement('div');
+      row.className='oc-api-item border rounded p-2';
+      var models=(p.models||[]);
+      var mid=models[0]||'';
+      row.innerHTML='<div class="d-flex justify-content-between align-items-start gap-2">'+
+        '<div style="min-width:0">'+
+          '<div class="fw-bold text-truncate">'+apiEsc(p.name||p.id)+'</div>'+
+          '<div class="small text-secondary text-truncate font-mono">'+apiEsc(p.id)+'</div>'+
+          '<div class="small text-secondary text-truncate">'+apiEsc(p.baseURL||'')+'</div>'+
+          '<div class="small text-secondary text-truncate">'+apiEsc(models.join(', ')||'—')+'</div>'+
+        '</div>'+
+        '<div class="d-flex flex-column gap-1">'+
+          '<button type="button" class="btn btn-sm btn-outline-secondary" data-test="1">'+apiEsc(T.api_test||'Test')+'</button>'+
+          '<button type="button" class="btn btn-sm btn-outline-danger" data-del="1">'+apiEsc(T.api_del||'Delete')+'</button>'+
+        '</div></div>';
+      var tb=row.querySelector('[data-test]'),db=row.querySelector('[data-del]');
+      if(tb){tb.title=(T.api_test_hint||'')+' '+mid;tb.onclick=function(){apiTest(p.id,mid);};if(!mid)tb.disabled=true;}
+      if(db){db.onclick=function(){apiDel(p.id);};}
+      host.appendChild(row);
+    });
+  }).catch(function(){});
+}
+apiRefresh();
+
 """
 
 ICO_COLLAPSE = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>'
@@ -821,6 +1033,7 @@ ICO_UP = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="cu
 ICO_DOWN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>'
 ICO_TG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" class="me-1" aria-hidden="true"><path d="m15 10-4 4 6 6 4-16-18 7 4 2 2 6 3-4"/></svg>'
 ICO_SYNC = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="me-1" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>'
+ICO_KEY = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 8-8M17 6l2 2M14 9l2 2"/></svg>'
 
 
 def render(od, lang="tr"):
@@ -1045,7 +1258,12 @@ def render(od, lang="tr"):
                                            "update_auto_label", "update_auto_hint", "update_auto_on",
                                            "update_auto_off", "update_auto_downloading",
                                            "update_auto_installing", "update_auto_done", "update_mobile_hint",
-                                           "about_platform_win", "about_platform_web", "about_platform_android")}
+                                           "about_platform_win", "about_platform_web", "about_platform_android",
+                                           "api_err_base", "api_probe_err", "api_fetching", "api_fetched",
+                                           "api_phase_chat", "api_phase_adding", "api_phase_testing",
+                                           "api_phase_diagnosing", "api_phase_done", "api_phase_error",
+                                           "api_busy", "api_confirm_del", "api_test", "api_del",
+                                           "api_list_empty", "api_save", "api_test_hint")}
     js_strings["app_version"] = APP_VERSION
     js_strings["is_exe"] = bool(getattr(sys, "frozen", False))
 
@@ -1098,6 +1316,10 @@ def render(od, lang="tr"):
             {ICO_HIST}
             <span class="oc-nav-label">{tr(lang, "nav_history")}</span>
             <span class="oc-nav-count">{len(failovers)}</span>
+          </button>
+          <button type="button" class="oc-nav-btn" data-nav="api" title="{esc(tr(lang, 'nav_api'))}" onclick="setView('api')">
+            {ICO_KEY}
+            <span class="oc-nav-label">{tr(lang, "nav_api")}</span>
           </button>
           <div class="oc-nav-group-title">{tr(lang, "nav_group_sys")}</div>
           <button type="button" class="oc-nav-btn" data-nav="about" title="{esc(tr(lang, 'nav_about'))}" onclick="setView('about')">
@@ -1233,6 +1455,65 @@ def render(od, lang="tr"):
                   <thead><tr><th>{tr(lang, "col_chat")}</th><th>{tr(lang, "col_active_model")}</th><th>{tr(lang, "col_last_activity")}</th></tr></thead>
                   <tbody>{sess_rows or f'<tr><td colspan="3" class="text-center text-secondary py-4">{tr(lang, "no_chat")}</td></tr>'}</tbody>
                 </table>
+              </div>
+            </div>
+          </section>
+
+          <section class="oc-view" data-view="api">
+            <div class="row g-3">
+              <div class="col-lg-7">
+                <div class="card">
+                  <div class="card-body">
+                    <h2 class="card-title">{tr(lang, "api_title")}</h2>
+                    <p class="text-secondary small mb-3">{tr(lang, "api_desc")}</p>
+                    <div class="mb-2">
+                      <label class="form-label" for="apiBase">{tr(lang, "api_base_url")}</label>
+                      <input class="form-control" id="apiBase" type="url" autocomplete="off" spellcheck="false" placeholder="{esc(tr(lang, 'api_base_ph'))}">
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label" for="apiKey">{tr(lang, "api_key")}</label>
+                      <input class="form-control font-mono" id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="{esc(tr(lang, 'api_key_ph'))}">
+                    </div>
+                    <div class="d-flex gap-2 flex-wrap mb-3">
+                      <button type="button" class="btn btn-outline-secondary btn-sm" id="apiFetchBtn" onclick="apiProbe()">{ICO_SYNC}{tr(lang, "api_fetch")}</button>
+                    </div>
+                    <div class="mb-2">
+                      <label class="form-label" for="apiModel">{tr(lang, "api_models")}</label>
+                      <select class="form-select" id="apiModel"></select>
+                      <div class="form-hint small text-secondary">{tr(lang, "api_models_hint")}</div>
+                    </div>
+                    <div class="mb-3">
+                      <label class="form-label" for="apiManual">{tr(lang, "api_manual")}</label>
+                      <input class="form-control font-mono" id="apiManual" type="text" autocomplete="off" spellcheck="false" placeholder="{esc(tr(lang, 'api_manual_ph'))}">
+                    </div>
+                    <div class="row g-2 mb-3">
+                      <div class="col-sm-6">
+                        <label class="form-label" for="apiProv">{tr(lang, "api_provider")}</label>
+                        <input class="form-control font-mono" id="apiProv" type="text" autocomplete="off" spellcheck="false">
+                      </div>
+                      <div class="col-sm-6">
+                        <label class="form-label" for="apiProvName">{tr(lang, "api_provider_name")}</label>
+                        <input class="form-control" id="apiProvName" type="text" autocomplete="off">
+                      </div>
+                      <div class="col-12"><div class="form-hint small text-secondary">{tr(lang, "api_provider_hint")}</div></div>
+                    </div>
+                    <div class="d-flex align-items-center gap-2 flex-wrap">
+                      <button type="button" class="btn btn-primary btn-sm" id="apiSaveBtn" onclick="apiSave()">{tr(lang, "api_save")}</button>
+                      <span id="apiStatus" class="small text-secondary" role="status" aria-live="polite"></span>
+                    </div>
+                    <p class="small text-secondary mt-3 mb-0">{tr(lang, "api_working_note")}</p>
+                    <div id="apiDiagHost"></div>
+                  </div>
+                </div>
+              </div>
+              <div class="col-lg-5">
+                <div class="card">
+                  <div class="card-body">
+                    <h3 class="card-title" style="font-size:15px">{tr(lang, "api_list_title")}</h3>
+                    <div id="apiListEmpty" class="small text-secondary">{tr(lang, "api_list_empty")}</div>
+                    <div id="apiList" class="d-flex flex-column gap-2"></div>
+                  </div>
+                </div>
               </div>
             </div>
           </section>

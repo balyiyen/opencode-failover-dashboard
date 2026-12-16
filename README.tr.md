@@ -4,7 +4,7 @@
 
 [![💻 Windows EXE indir](https://img.shields.io/badge/Windows-EXE%20indir-0078D4?logo=windows&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) [![📱 Android APK indir](https://img.shields.io/badge/Android-APK%20indir-3DDC84?logo=android&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest)
 
-[OpenCode](https://opencode.ai) için yerel panel: sohbetlerinizdeki model kota, rate limit, API anahtarı veya başka bir sağlayıcı hatasına takıldığında otomatik olarak sıradaki çalışan modele geçer.
+[OpenCode](https://opencode.ai) için yerel panel: sohbetlerinizdeki model **yalnızca kesin bir kota/limit hatası** doğrulandığında (HTTP 402/429 veya açık bir ücretsiz kullanım/kontör mesajı) otomatik olarak sıradaki çalışan modele geçer. Zaman aşımı, ağ kopması ve diğer sağlayıcı hataları modelinizi değiştirmez.
 
 Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuyla konuşur; verilerinizi üçüncü taraf bir servise asla göndermez.
 
@@ -55,7 +55,7 @@ Yollar ve süreç yönetimi Windows'a özeldir. Çekirdek API mantığı taşın
 
 ### 🖱️ Tek tıkla Windows (EXE)
 
-[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.6.0.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
+[Son sürüm EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını indirip **çift tıklayın**. Dosya adı sürümü içerir (ör. `OpenCode.Dashboard-1.6.2.exe`); aynı sürüm EXE'nin **Özellikler → Ayrıntılar** sekmesinde de yazar. Python kurulumu, komut satırı veya bağımlılık gerekmez; panel kendi penceresini açar, OpenCode kapalıysa onu da başlatır ve telefon erişimi (LAN) hazır gelir. Durum dosyası EXE'nin yanında tutulur. Pencere kapatılınca uygulama tepside çalışmaya devam eder; tamamen kapatmak için tepsi → **Çıkış**.
 
 Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller "OpenCode Dashboard.spec"` (spec, sürümü `APP_VERSION` değerinden alır).
 
@@ -94,7 +94,7 @@ Panel yalnızca kendi oluşturduğu geçici oturumları siler; sohbetlerinizi si
 
 ## Medya ve model seçimi
 
-Panel mesaj gönderilirken modelinizi **değiştirmez**. Model yalnızca gerçek bir hata (kota, rate limit, 400 vb.) alındığında değişir; yani manuel seçtiğiniz modeli önce siz denersiniz.
+Panel mesaj gönderilirken modelinizi **değiştirmez**. Model yalnızca kesin bir kota/limit hatası doğrulandığında değişir; zaman aşımı, ağ kopması ve diğer hatalar manuel seçtiğiniz modeli değiştirmez.
 
 Hata alan mesajda görsel/ses/video eki varsa failover yalnızca medya destekleyen modeller arasından seçim yapar. Seçilen model ekli mesajı yine kabul etmezse panel aynı çalışmada sıradaki medya destekleyen modele geçer; sizden işlem beklemez.
 

@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.1"
+APP_VERSION = "1.6.2"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -1153,17 +1153,24 @@ def is_failure(msg):
     return msg.get("outcome") == "failed"
 
 
-def is_quota_error(msg):
-    """Model gercekten kota/limit nedeniyle mi durdu?
+QUOTA_MARKERS = (
+    "free usage limit reached", "usage limit reached", "limit reached",
+    "rate limit exceeded", "limit exceeded", "free usage limit", "free limit",
+    "too many requests", "rate limit",
+    "insufficient credit", "insufficient_quota", "insufficient balance",
+    "more credit", "no credit", "out of credit",
+    "quota exceeded", "quota reached", "quota", "free allowance", "allowance for",
+    "kota doldu", "kota aşıldı", "kotası doldu", "kredi bitti", "kontör",
+)
 
-    Kural: yalnizca yapisal error alanindan gelen acik kanit sayilir.
-    Assistant metni, timeout, 5xx, ag kopmasi, iptal ve 401 gibi hatalar
-    kota sayilmaz; bunlar otomatik model degisikligine yol acmamali.
+
+def err_quota_evidence(err):
+    """Yapisal error alaninda acik kota/limit kaniti var mi?
+
+    Yalnizca saglayicinin hata alanindaki ifadeler sayilir; modelin normal
+    yanit metni, timeout, 5xx, ag kopmasi, iptal ve kimlik hatalari sayilmaz.
     """
-    if msg.get("type") not in ("assistant", "idle", "system"):
-        return False
-    err = msg.get("error") or {}
-    if not err:
+    if not isinstance(err, dict) or not err:
         return False
     typ = str(err.get("type") or "").lower()
     text = str(err.get("message") or "").lower()
@@ -1180,9 +1187,21 @@ def is_quota_error(msg):
         return True
     if any(k in typ for k in ("quota", "free-limit", "free_limit", "rate-limit", "ratelimit")):
         return True
-    if re.search(r"(?:\[|\s|http\s*)(402|429)\b", full):
+    if re.search(r"\[\s*(?:402|429)\s*\]", full) or re.search(r"http\s*(?:402|429)\b", full):
         return True
-    return any(k in full for k in QUOTA_ERROR_MARKERS)
+    return any(k in full for k in QUOTA_MARKERS)
+
+
+def is_quota_error(msg):
+    """Model gercekten kota/limit nedeniyle mi durdu?
+
+    Kural: yalnizca yapisal error alanindan gelen acik kanit sayilir.
+    Assistant metni, timeout, 5xx, ag kopmasi, iptal ve 401 gibi hatalar
+    kota sayilmaz; bunlar otomatik model degisikligine yol acmamali.
+    """
+    if msg.get("type") not in ("assistant", "idle", "system"):
+        return False
+    return err_quota_evidence(msg.get("error") or {})
 
 
 def extract_reset(retry_ms, text):
@@ -1218,9 +1237,7 @@ def explain_error(err, assistant=None):
                 msg = str(part.get("text", ""))[:250]
                 break
 
-    if "quota" in typ or "rate" in typ or "free-limit" in typ or "free_limit" in typ or status in (402, 429) or any(
-            k in full for k in ["quota", "rate limit", "insufficient credit", "more credit", "limit exceeded", "kota",
-                                 "free usage limit", "usage limit reached", "limit reached", "free limit"]):
+    if err_quota_evidence(err):
         if status == 429 or "rate" in typ:
             return "quota", "İstek limiti (rate limit)", msg or "Çok fazla istek gönderildi.", reset
         return "quota", "Kota doldu", msg or "Bu modelin kotası veya kontörü tükendi.", reset
@@ -1234,7 +1251,7 @@ def explain_error(err, assistant=None):
         return "server", "Sunucu hatası", msg or f"Sağlayıcı HTTP {status} döndürdü.", reset
     if "aborted" in typ or "interrupt" in full:
         return "aborted", "İşlem durduruldu", msg or "Test kullanıcı tarafından durduruldu.", reset
-    if "timeout" in full or "etimedout" in full:
+    if "timeout" in full or "timed out" in full or "etimedout" in full:
         return "timeout", "Zaman aşımı", msg or "Model zamanında yanıt vermedi.", reset
     return "other", "Hata", (msg or "Bilinmeyen bir hata oluştu.")[:250], reset
 
@@ -1546,33 +1563,6 @@ def user_files(sid, created):
     return []
 
 
-QUOTA_ERROR_MARKERS = (
-    "quota exceeded", "quota limit", "usage quota", "insufficient_quota",
-    "insufficient quota", "insufficient credit", "insufficient credits",
-    "no credit", "out of credit", "credit balance", "billing",
-    "free usage limit", "usage limit reached", "limit reached",
-    "free limit", "rate limit", "too many requests",
-    "kota doldu", "kota aşıldı", "kotası doldu", "kredi bitti", "kontör",
-)
-
-# Geriye donuk adlar (eski kod yolları); artik yalnizca kota kanitinda kullanilir.
-STRONG_ERROR_MARKERS = QUOTA_ERROR_MARKERS
-FAIL_TEXT_MARKERS = QUOTA_ERROR_MARKERS
-
-
-def msg_error_text(msg):
-    """Mesajin hata metnini (varsa) dondurur."""
-    err = msg.get("error") or {}
-    parts = [str(err.get("message", "") or ""), str(err.get("type", "") or "")]
-    body = err.get("response") or {}
-    if isinstance(body, dict):
-        parts.append(str(body.get("body", "") or ""))
-    for part in (msg.get("content") or []):
-        if isinstance(part, dict) and part.get("type") == "text":
-            parts.append(str(part.get("text", "") or ""))
-    return " ".join(parts).lower()
-
-
 def last_turn_needs_retry(sid):
     """Gercekten son gonderilen kullanici mesajini bul; yarim/yanitsiz/hataliysa dondur.
 
@@ -1598,17 +1588,19 @@ def last_turn_needs_retry(sid):
         idle_after = [m for m in after_msgs if m.get("type") == "idle"]
 
         # 1) Son mesajdan sonra GERCEK model hatasi var mi? -> yeniden gonder.
-        #    compaction / system / model-switched / interrupt sistem olaylarini sayma.
+        #    Yalnizca yapisal error alani / basarisiz tur sayilir; normal yanit
+        #    metnindeki "limit" gibi ifadeler hata kaniti degildir.
         for m in after_msgs:
             if m.get("type") not in ("assistant", "idle"):
                 continue
             err = m.get("error") or {}
-            if err and str(err.get("message") or "").strip():
+            if err:
+                et = str(err.get("type") or "").lower()
+                em = str(err.get("message") or "").lower()
+                if "abort" in et or "interrupt" in et or "abort" in em or "interrupt" in em:
+                    continue
                 return user_created, user_text
             if m.get("outcome") == "failed":
-                return user_created, user_text
-            txt = msg_error_text(m)
-            if txt and any(marker in txt for marker in FAIL_TEXT_MARKERS):
                 return user_created, user_text
 
         # 2) Hic assistant yaniti / basarili idle yoksa -> sunucuya ulasmamis/yanitsiz
@@ -1769,8 +1761,12 @@ def revert_and_resend(sid, user_text, winner, revert_if_match=True, files=None, 
         return False
 
 
-def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, ref_hint=None, quota_confirmed=False):
+def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, ref_hint=None, quota=False):
     global last_prewarm_at
+    # Guvenlik kilidi: kota/limit kaniti yoksa model ASLA degistirilmez.
+    # force yalnizca kullanicinin "siradaki model" gibi manuel istegi icindir.
+    if not force and not quota:
+        return False
     if not operation_lock.acquire(blocking=False):
         return False
     temp = None
@@ -1780,9 +1776,6 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
                 return False
             # Durdurulduysa tekrar acilana kadar otomatik failover yapilmaz.
             if stop_flag.is_set() and not force:
-                return False
-            # Kesin kota/limit kaniti yoksa otomatik model degistirme.
-            if not force and not quota_confirmed:
                 return False
             stop_flag.clear()
             state["running"] = True
@@ -1815,7 +1808,7 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
         ref_k = refkey(ref)
         if ref_k and ref_k != "None::None":
             reason_low = (reason or "").lower()
-            is_quota = any(x in reason_low for x in ["kota", "limit", "quota", "rate", "429", "402", "ücretsiz kullanım"])
+            is_quota = quota or any(x in reason_low for x in ["kota", "limit", "quota", "rate", "429", "402", "ücretsiz kullanım"])
             fail_kind = "quota" if is_quota else "other"
             fail_label = "Kota/Limite takıldı" if is_quota else "Hata verdi"
             with state_lock:
@@ -2331,16 +2324,16 @@ def watcher_loop():
                         elif now_ms() - err_created < 10 * 60 * 1000:
                             failure = next((m for m in msgs if is_failure(m)
                                             and (m.get("time") or {}).get("created", 0) == err_created), None)
-                            if is_quota_error(failure or {}):
-                                label = explain_error((failure or {}).get("error") or {})[1]
-                                title = (s.get("title") or sid[:14])[:40]
-                                trigger = (sid, f"{title}: {label}", err_created, s.get("model") or {})
-                                break  # baseline'i ilerletme: islenene kadar tekrar denenir
-                            else:
-                                # Kota/limit kaniti yoksa model degistirme; ayni hatayi tekrar isleme.
+                            # Sadece gercek kota/limit kaniti model degistirsin; timeout,
+                            # server hatasi, ag kopmasi ve digerleri modeli degistirmez.
+                            if not failure or not is_quota_error(failure):
                                 with state_lock:
                                     state["handled_errors"][sid] = max(already, err_created)
-                                    save_state()
+                                continue
+                            kind, label, detail, reset = explain_error(failure.get("error") or {})
+                            title = (s.get("title") or sid[:14])[:40]
+                            trigger = (sid, f"{title}: {label}", err_created, s.get("model") or {})
+                            break  # baseline'i ilerletme: islenene kadar tekrar denenir
                         else:
                             with state_lock:
                                 state["handled_errors"][sid] = max(already, err_created)
@@ -2354,10 +2347,11 @@ def watcher_loop():
                     save_state()
 
                 if trigger:
+                    # Trigger yalnizca dogrulanmis kota/limit hatasinda olusur.
                     # Hata aninda son kullanici mesajini yakala: revert sonrasi kaybolmasin.
                     capture_pending_retry(trigger[0], trigger[2])
                     failover(sid=trigger[0], reason=trigger[1], trigger_created=trigger[2],
-                             ref_hint=trigger[3], quota_confirmed=True)
+                             ref_hint=trigger[3], quota=True)
                     # Failover sonrasi yedek modeli hemen hazirla (cooldown beklemeden).
                     global last_prewarm_at
                     last_prewarm_at = 0

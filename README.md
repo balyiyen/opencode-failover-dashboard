@@ -5,8 +5,9 @@
 [![💻 Download Windows EXE](https://img.shields.io/badge/Windows-download%20EXE-0078D4?logo=windows&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) [![📱 Download Android APK](https://img.shields.io/badge/Android-download%20APK-3DDC84?logo=android&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest)
 
 A local dashboard for [OpenCode](https://opencode.ai) that watches your chats and
-automatically moves them to the next working model when a model hits a quota,
-rate limit, missing API key, or another provider error.
+automatically moves them to the next working model **only when a quota/limit
+error is confirmed** (HTTP 402/429 or an explicit free-usage/credit message).
+Timeouts, network drops and other provider errors never change your model.
 
 Everything runs on your own machine. The dashboard talks only to the local
 OpenCode server and never sends your data to a third-party service.
@@ -94,7 +95,7 @@ could be ported, but that is not supported out of the box.
 
 ### 🖱️ One-click Windows (EXE)
 
-Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.6.0.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
+Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.6.2.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
 terminal, or dependencies are needed: it opens its own window, starts
 OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
 Closing the window leaves the app running in the tray; use tray → **Exit** to quit.
@@ -151,8 +152,8 @@ not delete your chats.
 ## Media and model selection
 
 The dashboard does **not** change your model while you are sending a message. A
-model is only replaced after a real error (quota, rate limit, 400, etc.), so the
-model you picked manually is tried first.
+model is only replaced when a quota/limit error is confirmed; timeouts, network
+drops and other errors leave the model you picked untouched.
 
 If the failed message contains an image/audio/video attachment, failover only
 considers media-capable models. If the chosen model rejects the attachment as

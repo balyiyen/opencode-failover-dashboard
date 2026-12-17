@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.2"
+APP_VERSION = "1.6.3"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -1388,20 +1388,41 @@ def order_ids():
     return ids
 
 
+def is_deepseek(model):
+    """Model deepseek ailesinden mi? (id veya gorunen ad uzerinden)"""
+    text = (str(model.get("id", "")) + " " + str(model.get("name", ""))).lower()
+    return "deepseek" in text
+
+
+def default_rank(model):
+    """Varsayilan siralama anahtari (kayitli siralama yokken).
+
+    DeepSeek ailesi her zaman en uste gelir; hangi saglayici eklenmisse onun
+    deepseek modelleri de usttedir. Grup icinde eklenmis (opencode disi)
+    deepseek modelleri once, opencode'un deepseek'i en sonda gelir; kalan
+    modeller eskisi gibi kalite puanina gore siralanir.
+    """
+    if is_deepseek(model):
+        prov = str(model.get("providerID", "")).lower()
+        return (0, 1 if prov == "opencode" else 0, -score_for(model),
+                provider_rank(model), model.get("id", ""))
+    return (1, 0, -score_for(model), provider_rank(model), model.get("id", ""))
+
+
 def ordered_models(models):
     """Modelleri sadece modele gore sirala. Saglayici siralama olcutu degildir.
 
     Ayni modelin farkli saglayicilari yan yana durur; once tercih edilen saglayici gelir.
-    Siralama kaydi yoksa kalite puani (yuksek -> dusuk) kullanilir.
+    Siralama kaydi yoksa once deepseek modelleri, sonra kalite puani (yuksek -> dusuk).
     """
     ids = order_ids()
     if not ids:
-        return sorted(models, key=lambda m: (-score_for(m), provider_rank(m), m.get("id", "")))
+        return sorted(models, key=default_rank)
     rank = {mid: i for i, mid in enumerate(ids)}
     known = [m for m in models if m.get("id", "") in rank]
     unknown = [m for m in models if m.get("id", "") not in rank]
     known.sort(key=lambda m: (rank.get(m.get("id", ""), 9999), provider_rank(m)))
-    unknown.sort(key=lambda m: (-score_for(m), provider_rank(m), m.get("id", "")))
+    unknown.sort(key=default_rank)
     return known + unknown
 
 

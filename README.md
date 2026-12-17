@@ -33,7 +33,9 @@ OpenCode server and never sends your data to a third-party service.
   model is not switched before you press send; the model you picked is tried
   first.
 - 🏷️ **Quality scores** – each model shows an estimated 0–100 coding quality score.
-  Drag and drop to change the failover order.
+  Drag and drop to change the failover order. By default all DeepSeek models
+  (from any provider you added) are listed first; the OpenCode free DeepSeek
+  comes last inside that group.
 - 🧠 **Daily quota reset** – failure/quota marks are day-scoped: with no record
   for the current day, every model is treated as having quota again. A model
   that failed today is skipped; if the whole list is exhausted, today's marks

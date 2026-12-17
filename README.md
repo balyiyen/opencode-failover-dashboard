@@ -1,8 +1,20 @@
-# OpenCode Failover Dashboard
+<p align="right"><a href="README.tr.md">🇹🇷 Türkçe</a> · <b>🇬🇧 English</b></p>
 
-[![Türkçe](https://img.shields.io/badge/T%C3%BCrk%C3%A7e%20%F0%9F%87%B9%F0%9F%87%B7-README-green)](README.tr.md) [![English](https://img.shields.io/badge/English%20%F0%9F%87%AC%F0%9F%87%A7-README-green)](README.md) [![Telegram](https://img.shields.io/badge/Telegram-%F0%9F%92%AC%20yeb__dbm-26A5E4?logo=telegram&logoColor=white)](https://t.me/yeb_dbm)
+<p align="center">
+  <img src="docs/kapak.jpg" alt="Night palace" width="100%">
+</p>
 
-[![💻 Download Windows EXE](https://img.shields.io/badge/Windows-download%20EXE-0078D4?logo=windows&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) [![📱 Download Android APK](https://img.shields.io/badge/Android-download%20APK-3DDC84?logo=android&logoColor=white)](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest)
+<h1 align="center">OpenCode Failover Dashboard</h1>
+
+<p align="center"><i>Switches model only on a real quota error.</i></p>
+
+<p align="center">
+  <a href="https://github.com/balyiyen/opencode-failover-dashboard/releases/latest"><img alt="" src="https://img.shields.io/badge/Windows-EXE-0078D4?logo=windows&logoColor=white&style=flat-square"></a>
+  <a href="https://github.com/balyiyen/opencode-failover-dashboard/releases/latest"><img alt="" src="https://img.shields.io/badge/Android-APK-3DDC84?logo=android&logoColor=white&style=flat-square"></a>
+  <img alt="" src="https://img.shields.io/badge/runs%20locally-c9a24a?style=flat-square">
+</p>
+
+<p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
 A local dashboard for [OpenCode](https://opencode.ai) that watches your chats and
 automatically moves them to the next working model **only when a quota/limit
@@ -209,8 +221,12 @@ The port is `8089`.
 
 MIT. See [LICENSE](LICENSE).
 
----
+<p align="center"><img src="docs/ayrac.svg" alt="" width="360"></p>
 
-[![💬 Telegram'dan yazın](https://img.shields.io/badge/Contact%20on%20Telegram-%F0%9F%92%AC%20%40yeb__dbm-26A5E4?logo=telegram&logoColor=white)](https://t.me/yeb_dbm)
+<p align="center">
+  <b>balyiyen</b> · <a href="https://t.me/yeb_dbm">Telegram</a> · <a href="https://github.com/balyiyen?tab=repositories">More tools</a>
+</p>
 
-> 🧠 Bu proje vibecoding ile geliştirildi.
+<p align="center"><sub>Built with vibecoding.</sub></p>
+
+<p align="center"><sub>Cover photo: Topkapı Palace Harem — <a href="https://commons.wikimedia.org/wiki/File:Topkapi_Palace_Harem_Interior_Rococo_Room.jpg">Emirrnk1</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a></sub></p>

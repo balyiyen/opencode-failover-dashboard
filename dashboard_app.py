@@ -693,6 +693,27 @@ def run_window():
         js_api=Api(),
     )
 
+    # Windows kapanma/oturum kapatma sirasinda pencereyi tepsiye gizleyip
+    # kapatmayi ENGELLEME: bu durumda kapanmaya izin ver.
+    session = {"ending": False}
+    _session_handler = None
+    try:
+        import clr
+        clr.AddReference("System")
+        from Microsoft.Win32 import SystemEvents
+
+        def _on_session_ending(sender, e):
+            session["ending"] = True
+            try:
+                log("session_ending: %s" % str(getattr(e, "Reason", "")))
+            except Exception:
+                pass
+
+        _session_handler = _on_session_ending
+        SystemEvents.SessionEnding += _on_session_ending
+    except Exception as e:
+        log("session_ending kancasi kurulamadi: %r" % (e,))
+
     def on_shown(*a):
         log("on_shown")
         idle["hidden"] = False
@@ -766,7 +787,7 @@ def run_window():
 
     def on_closing():
         log("on_closing")
-        if quitting["v"]:
+        if quitting["v"] or session["ending"]:
             return True
         save_geometry()
         idle["hidden"] = True

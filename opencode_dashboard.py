@@ -90,7 +90,7 @@ MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.3"
+APP_VERSION = "1.6.4"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -515,7 +515,19 @@ def get_models():
 def fetch_sessions(limit=MAX_SESSIONS):
     """Return (all top-level sessions, most-recently-updated slice)."""
     data = api("GET", "/api/session", timeout=20).get("data") or []
-    data = [s for s in data if not s.get("parentID") and not (s.get("time") or {}).get("archived")]
+    temp_titles = {API_CHAT_ADD, API_CHAT_DEL, API_CHAT_TEST, "dashboard-test"}
+    probe = os.path.normcase(os.path.normpath(PROBE_DIR))
+    kept = []
+    for s in data:
+        if not isinstance(s, dict) or s.get("parentID") or (s.get("time") or {}).get("archived"):
+            continue
+        if str(s.get("title") or "") in temp_titles:
+            continue
+        d = str((s.get("location") or {}).get("directory") or "")
+        if d and os.path.normcase(os.path.normpath(d)) == probe:
+            continue
+        kept.append(s)
+    data = kept
     by_updated = sorted(data, key=lambda s: (s.get("time") or {}).get("updated", 0), reverse=True)
     return data, by_updated[:limit]
 
@@ -1163,29 +1175,90 @@ QUOTA_MARKERS = (
     "kota doldu", "kota aşıldı", "kotası doldu", "kredi bitti", "kontör",
 )
 
+# Hesap kotasi/kontoru bittiğini acikca soyleyen ifadeler: sunucu 5xx donse bile kanittir.
+EXPLICIT_QUOTA_MARKERS = (
+    "free usage limit", "free limit", "insufficient quota", "insufficient_quota",
+    "insufficient credit", "insufficient balance", "out of credit", "no credit",
+    "more credit", "quota exceeded", "quota reached", "free allowance",
+    "allowance for", "kota doldu", "kota aşıldı", "kotası doldu", "kredi bitti",
+    "kontör", "billing", "payment required",
+)
+
+# Gecici/esnek hatalar: kota doldu kaniti degildir, model degistirmemeli.
+TRANSIENT_ERROR_MARKERS = (
+    "too many concurrent", "concurrent request", "temporarily busy",
+    "temporary service", "service temporarily", "try again", "retry shortly",
+    "please retry", "overloaded", "upstream request failed",
+    "endpoint is unavailable", "service unavailable", "bad gateway",
+    "gateway timeout", "step interrupted",
+)
+
+_ERR_BODY_KEYS = {"error", "message", "code", "type", "detail", "details", "reason", "name"}
+
+
+def _collect_err_texts(value, out, depth=0):
+    """Hata govdesinden yalnizca hata alanlarini topla (model yaniti/icerigi haric)."""
+    if depth > 6:
+        return
+    if isinstance(value, str):
+        s = value.strip()
+        if s and len(s) <= 4000:
+            out.append(s.lower())
+    elif isinstance(value, dict):
+        for k, v in value.items():
+            if str(k).lower() in _ERR_BODY_KEYS:
+                _collect_err_texts(v, out, depth + 1)
+    elif isinstance(value, list):
+        for item in value[:20]:
+            _collect_err_texts(item, out, depth + 1)
+
 
 def err_quota_evidence(err):
     """Yapisal error alaninda acik kota/limit kaniti var mi?
 
     Yalnizca saglayicinin hata alanindaki ifadeler sayilir; modelin normal
-    yanit metni, timeout, 5xx, ag kopmasi, iptal ve kimlik hatalari sayilmaz.
+    yanit metni/govdesi, timeout, 5xx, ag kopmasi, iptal, eszamanli istek
+    siniri ("Too many concurrent requests") ve gecici mesguliyet hatalari
+    sayilmaz.
     """
     if not isinstance(err, dict) or not err:
         return False
     typ = str(err.get("type") or "").lower()
     text = str(err.get("message") or "").lower()
+    if ("abort" in typ or "interrupt" in typ or "compaction" in typ
+            or "timeout" in typ or "timed-out" in typ or "timed_out" in typ):
+        return False
+    texts = [typ, text]
     resp = err.get("response")
-    body = str(resp.get("body") or "").lower() if isinstance(resp, dict) else ""
-    full = text + " " + body
-    if "abort" in typ or "interrupt" in typ or "compaction" in typ:
+    if isinstance(resp, dict):
+        raw = resp.get("body")
+        if isinstance(raw, (dict, list)):
+            _collect_err_texts(raw, texts)
+        elif raw:
+            raw_s = str(raw)
+            try:
+                _collect_err_texts(json.loads(raw_s), texts)
+            except Exception:
+                if len(raw_s) <= 500:
+                    texts.append(raw_s.lower())
+    full = " ".join(texts)
+    if any(t in full for t in TRANSIENT_ERROR_MARKERS):
         return False
     try:
         status = int(err.get("status") or 0)
     except Exception:
         status = 0
-    if status in (402, 429):
+    if any(k in full for k in EXPLICIT_QUOTA_MARKERS):
         return True
-    if any(k in typ for k in ("quota", "free-limit", "free_limit", "rate-limit", "ratelimit")):
+    if status == 402:
+        return True
+    if status == 429:
+        return True
+    if any(k in typ for k in ("quota", "free-limit", "free_limit")):
+        return True
+    if status >= 500:
+        return False
+    if any(k in typ for k in ("rate-limit", "ratelimit")):
         return True
     if re.search(r"\[\s*(?:402|429)\s*\]", full) or re.search(r"http\s*(?:402|429)\b", full):
         return True
@@ -1337,11 +1410,14 @@ def recent_failure(key):
     return failed_today(key)
 
 
-def mark_model_failed(model, reason=""):
-    """Yeniden gonderimde hata veren modeli bugun icin havuzdan cikar."""
+def mark_model_failed(model, reason="", quota=False):
+    """Yeniden gonderimde hata veren modeli bugun icin havuzdan cikar.
+
+    quota yalnizca yapisal kota/limit kaniti varsa True gecilir; sebep
+    metnindeki kelimelere bakarak kota sayilmaz.
+    """
     key = mkey(model)
-    reason_low = (reason or "").lower()
-    is_quota = any(x in reason_low for x in ["kota", "limit", "quota", "rate", "429", "402"])
+    is_quota = bool(quota)
     with state_lock:
         state.setdefault("model_failures", {})[key] = time.time()
         prev = state["results"].get(key) or {}
@@ -1755,9 +1831,25 @@ def revert_and_resend(sid, user_text, winner, revert_if_match=True, files=None, 
                 body["files"] = send_files
         try:
             r = api("POST", f"/api/session/{sid}/prompt", body, timeout=20)
-        except ApiError:
-            # Model istegi aninda reddetti (or. medya desteklemiyor / 400).
-            return "failed"
+        except ApiError as e:
+            # Model istegi aninda reddetti (or. medya desteklemiyor / 400 / 429).
+            # Hatanin gercek turunu dondur; cagiran kota kaniti arayabilsin.
+            ferr = {}
+            raw = getattr(e, "body", "") or ""
+            try:
+                parsed = json.loads(raw)
+                if isinstance(parsed, dict):
+                    inner = parsed.get("error")
+                    ferr = inner if isinstance(inner, dict) else parsed
+            except Exception:
+                pass
+            if not isinstance(ferr, dict) or not ferr:
+                ferr = {"message": str(raw)[:400]}
+            if getattr(e, "status", 0):
+                ferr.setdefault("status", e.status)
+            return "failed", ferr
+        except Exception as e:
+            return "failed", {"message": str(e)[:400]}
         start = ((r.get("data") or {}).get("time") or {}).get("created") or now_ms()
 
         # 4. Yeni yaniti bekle (max 60s)
@@ -1772,8 +1864,10 @@ def revert_and_resend(sid, user_text, winner, revert_if_match=True, files=None, 
                     err = m.get("error") or {}
                     outcome = m.get("outcome", "")
                     if err or outcome == "failed":
-                        # Model mesaji kabul etmedi: failover siradaki adaya gecebilir.
-                        return "failed"
+                        # Model mesaji kabul etmedi: asil hata turunu dondur.
+                        ferr = err if isinstance(err, dict) and err else {
+                            "type": "idle-failed", "message": "Yanıt tamamlanamadı"}
+                        return "failed", ferr
                     if outcome == "succeeded":
                         return True
             time.sleep(2)
@@ -1828,8 +1922,7 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
         # Hataya dusen modeli hemen "basarisiz" olarak kaydet: tekrar tekrar test edilmesin.
         ref_k = refkey(ref)
         if ref_k and ref_k != "None::None":
-            reason_low = (reason or "").lower()
-            is_quota = quota or any(x in reason_low for x in ["kota", "limit", "quota", "rate", "429", "402", "ücretsiz kullanım"])
+            is_quota = bool(quota)
             fail_kind = "quota" if is_quota else "other"
             fail_label = "Kota/Limite takıldı" if is_quota else "Hata verdi"
             with state_lock:
@@ -1955,6 +2048,7 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
 
         if winner and not manual_override:
             tried = set()
+            resend_error = ""
             # Modeli sohbette dene; yanıt vermezse sıradaki adaya geç.
             for _attempt in range(len(order) + 2):
                 if not winner:
@@ -1965,20 +2059,47 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
                     outcome = revert_and_resend(
                         sid, retry_text, winner, revert_if_match=True,
                         files=retry_files, captured_created=retry_created)
+                    ferr = {}
+                    if isinstance(outcome, tuple):
+                        outcome, ferr = outcome[0], (outcome[1] if len(outcome) > 1 else {})
                     if outcome == "failed":
-                        # Secilen model mesaji kabul etmedi (or. medya desteklemiyor):
-                        # hemen siradaki uygun modele gec, ayni modelde takilma.
-                        mark_model_failed(winner, reason)
-                        winner = None
-                        for cand in order:
-                            ck = mkey(cand)
-                            if ck in tried or recent_failure(ck):
-                                continue
-                            if need_media and not supports_media(cand):
-                                continue
-                            winner = cand
-                            break
-                        continue
+                        # Secilen model mesaji kabul etmedi. Yeni modeli ancak
+                        # yapisal kota kaniti (veya gecersiz model/anahtar) varsa
+                        # havuzdan cikar; gecici hatada modeli suclama, baska
+                        # modele gecme.
+                        ferr = ferr if isinstance(ferr, dict) else {}
+                        if ferr:
+                            fkind, flabel, fdetail, freset = explain_error(ferr)
+                        else:
+                            fkind, flabel, fdetail, freset = (
+                                "other", "Hata", "Yeniden gönderim reddedildi", "")
+                        fquota = err_quota_evidence(ferr)
+                        if fquota or fkind in ("auth", "model"):
+                            mark_model_failed(
+                                winner, f"{flabel}: {fdetail}"[:200], quota=fquota)
+                            winner = None
+                            for cand in order:
+                                ck = mkey(cand)
+                                if ck in tried or recent_failure(ck):
+                                    continue
+                                if need_media and not supports_media(cand):
+                                    continue
+                                winner = cand
+                                break
+                            continue
+                        # Gecici/sunucu/iptal/bilinmeyen hata: model calisiyor
+                        # olabilir; secili modeli koru, kullanici tekrar gondersin.
+                        try:
+                            apply_model(sid, winner)
+                        except Exception:
+                            pass
+                        with state_lock:
+                            state["results"][mkey(winner)] = make_result(
+                                winner, fkind, flabel, fdetail, freset)
+                            save_state()
+                        applied.append(sid)
+                        resend_error = f"{flabel}: {fdetail}"[:160]
+                        break
                     if outcome:
                         applied.append(sid)
                         resent = True
@@ -2048,6 +2169,9 @@ def failover(sid=None, reason="Limit doldu", force=False, trigger_created=None, 
                 where = "açık sohbetine" if applied[-1] != sid else f"'{stitle}' sohbetine"
                 if resent:
                     note = f"{reason} → {winner.get('name')} {where} seçildi. Yarım/yanıtsız mesaj geri alınıp yeniden gönderildi, kaldığın yerden devam edebilirsin."
+                elif resend_error:
+                    note = (f"{reason} → {winner.get('name')} {where} seçildi; ancak yarım mesaj "
+                            f"yeniden gönderilemedi ({resend_error}). Lütfen mesajı tekrar gönder.")
                 elif retry_text:
                     note = f"{reason} → {winner.get('name')} {where} seçildi. Yarım/yanıtsız mesaj algılandı; modeli değiştirdim, tekrar göndermek için gönder'e basabilirsin."
                 else:
@@ -2275,6 +2399,18 @@ def watcher_loop():
                 time.sleep(MEDIA_POLL_SECONDS)
                 continue
             last_full = time.time()
+            # 10 dakikadan eski yarim mesaj kaydini temizle (baska failover tetiklenmezse kalmasin).
+            _p = state.get("pending_retry") or {}
+            if _p.get("captured"):
+                try:
+                    _cap = datetime.strptime(_p["captured"], "%Y-%m-%d %H:%M:%S")
+                    if (datetime.now() - _cap).total_seconds() > 600:
+                        with state_lock:
+                            if (state.get("pending_retry") or {}).get("captured") == _p["captured"]:
+                                state["pending_retry"] = {}
+                                save_state()
+                except Exception:
+                    pass
             daily_reset()
             if state["watch_enabled"] and not state["running"]:
                 with state_lock:

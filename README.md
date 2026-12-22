@@ -35,7 +35,9 @@ OpenCode server and never sends your data to a third-party service.
   quota/limit, the next model that has not failed today is applied directly to
   the chat that failed (even if you picked the model manually); no separate test
   chat is opened. The chat's response confirms whether that model has quota.
-  Your model is never changed before sending or when there is no error.
+  Your model is never changed before sending or when there is no error. A new
+  candidate is never marked "quota exhausted" because of a transient/server/abort
+  error.
 - 📨 **Real retry, not a duplicate** – on a quota/limit error the last
   *unanswered* user message is reverted and re-sent with the new model.
   Completed messages are never re-sent. If you send a newer message while a
@@ -69,7 +71,7 @@ OpenCode server and never sends your data to a third-party service.
   system theme by default; a manual choice persists across restarts.
 - 🪟 **Desktop window and tray** – the EXE opens its own window. Closing it keeps
   the app running in the system tray while monitoring continues; only tray →
-  **Exit** quits. It reopens at its last position, fills the screen after
+  **Exit** quits. Windows shutdown/logoff is never blocked. It reopens at its last position, fills the screen after
   15 seconds without a click (taskbar stays visible), and background commands
   never flash a console window.
 - 🚀 **Starts with Windows** – the EXE adds itself to the Windows startup list.

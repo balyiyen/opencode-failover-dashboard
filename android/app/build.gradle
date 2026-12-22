@@ -2,6 +2,24 @@ plugins {
     id 'com.android.application'
 }
 
+// Surum numarasini panel kaynagindan (APP_VERSION) oku; boylece EXE ve APK ayni surumu tasir.
+def appVersion = '1.0.0'
+try {
+    def src = file('../../opencode_dashboard.py')
+    if (src.exists()) {
+        def m = (src.text =~ /APP_VERSION\s*=\s*"([^"]+)"/)
+        if (m.find()) {
+            appVersion = m.group(1)
+        }
+    }
+} catch (Exception ignored) {
+}
+def verParts = (appVersion.tokenize('.') + ['0', '0', '0']).take(3).collect { p ->
+    def mm = (p =~ /^\d+/)
+    mm.find() ? mm.group() as int : 0
+}
+def appVersionCode = verParts[0] * 10000 + verParts[1] * 100 + Math.min(verParts[2], 99)
+
 android {
     namespace 'com.balyiyen.opencedashboard'
     compileSdk 34
@@ -10,7 +28,7 @@ android {
         applicationId 'com.balyiyen.opencedashboard'
         minSdk 24
         targetSdk 34
-        versionCode 1
-        versionName '1.0'
+        versionCode appVersionCode
+        versionName appVersion
     }
 }

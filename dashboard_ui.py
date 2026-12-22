@@ -133,7 +133,18 @@ I18N = {
         "about_platform_win": "Windows uygulaması",
         "about_platform_web": "Web tarayıcısı",
         "about_platform_android": "Android uygulaması",
-        "about_update_hint": "Güncelleme tek düğmeyle yapılır; yalnızca bu cihaza uygun dosya gösterilir.",
+        "update_pc_now": "PC'yi güncelle ve yeniden başlat",
+        "update_phone_now": "Telefonu güncelle",
+        "update_phone_current": "Telefon uygulaması",
+        "update_phone_downloading": "APK indiriliyor… %{p}",
+        "update_phone_downloaded": "APK indirildi; kurulum ekranı açılıyor…",
+        "update_phone_installing": "Kurulum ekranı açıldı; kurulumu onaylayın.",
+        "update_phone_permission": "Kurulum için 'bilinmeyen kaynaklardan yükleme' iznini verin; izin ekranı açıldı.",
+        "update_phone_err": "Telefon güncellemesi başlatılamadı: {err}",
+        "update_both_hint": "PC ve telefon uygulaması ayrı ayrı güncellenebilir.",
+        "update_phone_hint": "Telefon uygulaması için yeni sürüm hazır (v{latest}).",
+        "update_pc_hint": "PC için yeni sürüm hazır (v{latest}); mevcut: v{current}.",
+        "about_update_hint": "Güncelleme tek düğmeyle yapılır; telefondan hem PC hem telefon uygulaması güncellenebilir.",
         "about_update_btn": "Güncellemeyi kontrol et",
         "about_source": "GitHub",
         "api_title": "API ekle",
@@ -315,7 +326,18 @@ I18N = {
         "about_platform_win": "Windows app",
         "about_platform_web": "Web browser",
         "about_platform_android": "Android app",
-        "about_update_hint": "Updates use a single button; only the file for this device is shown.",
+        "update_pc_now": "Update PC and restart",
+        "update_phone_now": "Update phone",
+        "update_phone_current": "Phone app",
+        "update_phone_downloading": "Downloading APK… {p}%",
+        "update_phone_downloaded": "APK downloaded; opening the installer…",
+        "update_phone_installing": "Installer opened; confirm the installation.",
+        "update_phone_permission": "Allow 'install unknown apps' to continue; the permission screen has opened.",
+        "update_phone_err": "Could not start the phone update: {err}",
+        "update_both_hint": "The PC and phone apps can be updated separately.",
+        "update_phone_hint": "A new phone app version is ready (v{latest}).",
+        "update_pc_hint": "A new PC version is ready (v{latest}); current: v{current}.",
+        "about_update_hint": "Updates use a single button; from the phone you can update both the PC and the phone app.",
         "about_update_btn": "Check for updates",
         "about_source": "GitHub",
         "api_title": "Add API",
@@ -771,6 +793,7 @@ function updEl(id){return document.getElementById(id);}
 function setUpdMsg(txt){var e=updEl('updMsg');if(e)e.textContent=txt||'';}
 function openUpdate(){
   var m=updEl('updateModal');if(!m)return;
+  _updPhoneBusy=false;
   m.classList.add('show');
   var c=updEl('updCurrent');if(c)c.textContent='v'+(T.app_version||'');
   syncAutoBox();
@@ -796,30 +819,113 @@ function showUpdProgress(show,val){
   if(w)w.style.display=show?'':'none';
   if(b&&val!=null)b.style.width=val+'%';
 }
+var _updApkUrl='',_updPhoneVer='',_updPollFails=0,_updPhoneBusy=false;
+function androidAppVersion(){
+  try{
+    if(window.Android&&Android.getVersion){var v=Android.getVersion();return v?String(v):'';}
+  }catch(e){}
+  return '';
+}
+function cmpVer(a,b){
+  function p(v){return String(v==null?'':v).replace(/^v/i,'').split(/[.+-]/).map(function(x){var m=/^[0-9]+/.exec(x);return m?parseInt(m[0],10):0;});}
+  var x=p(a),y=p(b),n=Math.max(x.length,y.length,4);
+  for(var i=0;i<n;i++){var d=(x[i]||0)-(y[i]||0);if(d)return d>0?1:-1;}
+  return 0;
+}
+function phoneIsMobile(){return /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);}
+function androidUpdateState(state,pct,msg){
+  if(state==='downloading'){
+    showUpdProgress(true,pct||0);
+    setUpdMsg(T.update_phone_downloading.replace('{p}',String(pct||0)));
+    return;
+  }
+  if(state==='downloaded'){
+    showUpdProgress(true,100);
+    setUpdMsg(T.update_phone_downloaded);
+    return;
+  }
+  if(state==='installing'){
+    showUpdProgress(true,100);
+    setUpdMsg(T.update_phone_installing);
+    showToast(T.update_phone_installing);
+    return;
+  }
+  if(state==='error'){
+    showUpdProgress(false);
+    _updPhoneBusy=false;
+    var m=String(msg||'');
+    if(m==='settings')setUpdMsg(T.update_phone_permission);
+    else setUpdMsg(T.update_phone_err.replace('{err}',m));
+  }
+}
+function runPhoneUpdate(){
+  if(!_updApkUrl||_updPhoneBusy)return;
+  try{
+    if(window.Android&&Android.installApk){
+      _updPhoneBusy=true;
+      showUpdProgress(true,0);
+      setUpdMsg(T.update_phone_downloading.replace('{p}','0'));
+      Android.installApk(_updApkUrl);
+      return;
+    }
+  }catch(e){
+    setUpdMsg(T.update_phone_err.replace('{err}',String(e)));
+    return;
+  }
+  window.open(_updApkUrl,'_blank');
+}
 function renderUpdate(d){
   var cur=updEl('updCurrent');if(cur)cur.textContent='v'+(d.current||'');
   var lat=updEl('updLatest');if(lat)lat.textContent=d.latest?('v'+d.latest):'—';
-  var apply=updEl('updApplyBtn'),dlE=updEl('updDlExe'),dlA=updEl('updDlApk');
+  var apply=updEl('updApplyBtn'),dlE=updEl('updDlExe'),dlA=updEl('updDlApk'),pbtn=updEl('updPhoneBtn');
+  var mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
+  var hasAndroid=!!(window.Android&&Android.installApk);
   showUpdProgress(false);
   if(apply){apply.style.display='none';apply.disabled=false;}
+  if(pbtn){pbtn.style.display='none';pbtn.disabled=false;}
   if(dlE)dlE.style.display='none';
   if(dlA)dlA.style.display='none';
+  _updApkUrl=d.apk_url||'';
   if(!d.ok){setUpdMsg(T.update_error.replace('{err}',d.error||''));return;}
-  if(d.has_update){
-    var isMobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
-    if(isMobile){
-      if(d.apk_url&&dlA){dlA.href=d.apk_url;dlA.style.display='';}
-      setUpdMsg(T.update_mobile_hint.replace('{latest}',d.latest||''));
-    }else if(d.is_exe){
-      if(apply)apply.style.display='';
-      setUpdMsg(T.update_available_hint.replace('{latest}',d.latest||'').replace('{current}',d.current||''));
-    }else{
-      if(d.exe_url&&dlE){dlE.href=d.exe_url;dlE.style.display='';}
-      setUpdMsg(T.update_web_hint);
-    }
-  }else{
-    setUpdMsg(T.update_latest.replace('{v}',d.latest||d.current||''));
+  _updPhoneVer=androidAppVersion();
+  var prow=updEl('updPhoneRow'),pcur=updEl('updPhoneCurrent');
+  if(prow)prow.style.display=_updPhoneVer?'':'none';
+  if(pcur&&_updPhoneVer)pcur.textContent='v'+_updPhoneVer;
+  var pcUpd=!!(d.has_update&&d.is_exe);
+  var phoneUpd=false;
+  if(mobile&&d.apk_url){
+    phoneUpd=_updPhoneVer?cmpVer(_updPhoneVer,d.latest)<0:true;
   }
+  var msgs=[];
+  if(pcUpd&&apply){
+    apply.style.display='';
+    apply.textContent=mobile?T.update_pc_now:T.update_now;
+    msgs.push(T.update_available_hint.replace('{latest}',d.latest||'').replace('{current}',d.current||''));
+  }
+  if(mobile&&d.apk_url){
+    if(hasAndroid&&pbtn){
+      if(phoneUpd){
+        pbtn.style.display='';
+        msgs.push(T.update_phone_hint.replace('{latest}',d.latest||''));
+      }
+    }else if(dlA){
+      dlA.href=d.apk_url;dlA.style.display='';
+      if(phoneUpd)msgs.push(T.update_mobile_hint.replace('{latest}',d.latest||''));
+    }
+  }
+  if(!mobile&&!d.is_exe&&d.has_update&&d.exe_url&&dlE){
+    dlE.href=d.exe_url;dlE.style.display='';
+    msgs.push(T.update_web_hint);
+  }
+  if(!pcUpd&&!phoneUpd&&!(mobile&&!hasAndroid&&d.apk_url)){
+    msgs.push(T.update_latest.replace('{v}',d.latest||d.current||''));
+  }
+  if(pcUpd&&phoneUpd&&mobile)msgs.unshift(T.update_both_hint);
+  if(pcUpd&&mobile&&!phoneUpd){
+    setUpdMsg(T.update_pc_hint.replace('{latest}',d.latest||'').replace('{current}',d.current||''));
+    return;
+  }
+  setUpdMsg(msgs.join(' '));
 }
 function checkUpdate(silent){
   var b=updEl('updBtn');if(b)b.disabled=true;
@@ -855,7 +961,14 @@ function runUpdate(){
 }
 function pollUpdate(){
   fetch('/api/status?lang='+LANG).then(function(r){return r.json();}).then(function(d){
+    _updPollFails=0;
     var u=d.update||{};
+    if(u.just_updated||(u.current&&T.app_version&&u.current!==T.app_version)){
+      showUpdProgress(true,100);
+      setUpdMsg(T.update_auto_done.replace('{v}',u.current||T.app_version||''));
+      _updTimer=setTimeout(function(){location.reload();},900);
+      return;
+    }
     if(u.downloading||u.status==='downloading'||u.status==='installing'){
       showUpdProgress(true,u.progress||0);
       setUpdMsg(u.status==='installing'?T.update_installing:T.update_downloading.replace('{p}',String(u.progress||0)));
@@ -869,7 +982,17 @@ function pollUpdate(){
       return;
     }
     _updTimer=null;
-  }).catch(function(){_updTimer=setTimeout(pollUpdate,1500);});
+  }).catch(function(){
+    // PC guncellenirken kisa sure baglanti kopar; yeniden baslayinca sayfa tazelenir.
+    _updPollFails++;
+    if(_updPollFails>90){
+      showUpdProgress(false);
+      setUpdMsg(T.update_failed.replace('{err}','timeout'));
+      _updTimer=null;return;
+    }
+    setUpdMsg(T.update_installing);
+    _updTimer=setTimeout(pollUpdate,1200);
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -1560,6 +1683,7 @@ def render(od, lang="tr"):
         <h2 id="updateModalTitle" class="h3 mb-1">{tr(lang, "update_title")}</h2>
         <div class="oc-update-row"><span>{tr(lang, "update_current")}</span><b id="updCurrent">v{APP_VERSION}</b></div>
         <div class="oc-update-row"><span>{tr(lang, "update_latest_v")}</span><b id="updLatest">—</b></div>
+        <div class="oc-update-row" id="updPhoneRow" style="display:none"><span>{tr(lang, "update_phone_current")}</span><b id="updPhoneCurrent">—</b></div>
         <div class="form-check form-switch mt-3 mb-0">
           <input class="form-check-input" type="checkbox" id="updAuto" checked onchange="setAutoUpdate(this.checked)">
           <label class="form-check-label small" for="updAuto">{tr(lang, "update_auto_label")}</label>
@@ -1571,6 +1695,7 @@ def render(od, lang="tr"):
         <p id="updMsg" class="small text-secondary" style="margin:12px 0 14px"></p>
         <div class="d-flex gap-2 justify-content-center flex-wrap">
           <button id="updApplyBtn" type="button" class="btn btn-primary btn-sm" style="display:none" onclick="runUpdate()">{tr(lang, "update_now")}</button>
+          <button id="updPhoneBtn" type="button" class="btn btn-primary btn-sm" style="display:none" onclick="runPhoneUpdate()">{tr(lang, "update_phone_now")}</button>
           <a id="updDlExe" class="btn btn-outline-secondary btn-sm" style="display:none" target="_blank" rel="noopener">{tr(lang, "update_dl_exe")}</a>
           <a id="updDlApk" class="btn btn-outline-secondary btn-sm" style="display:none" target="_blank" rel="noopener">{tr(lang, "update_dl_apk")}</a>
           <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeUpdate()">{tr(lang, "close")}</button>

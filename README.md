@@ -46,10 +46,13 @@ OpenCode server and never sends your data to a third-party service.
   audio, or video attachment, only media-capable models are considered. Your
   model is not switched before you press send; the model you picked is tried
   first.
-- 🏷️ **Quality scores** – each model shows an estimated 0–100 coding quality score.
-  Drag and drop to change the failover order. By default all DeepSeek models
-  (from any provider you added) are listed first; the OpenCode free DeepSeek
-  comes last inside that group.
+- 🏷️ **Quality scores, pinning and auto-sort** – each model shows an estimated 0–100
+  coding quality score. Drag and drop to change the failover order or click 📌 to
+  pin a model; **Auto sort** sorts the rest by score while pinned models stay in
+  place. Optionally set your own JSON score source URL and enable daily auto-sort.
+- ✅ **Chat-proven models count as working** – a model that replies in normal use
+  is marked as working in the panel without waiting for a separate test (unless
+  there is same-day quota evidence, which is preserved).
 - 🧠 **Daily quota reset** – failure/quota marks are day-scoped: with no record
   for the current day, every model is treated as having quota again. A model
   that failed today is skipped; if the whole list is exhausted, today's marks

@@ -67,30 +67,42 @@ DAY_FMT = "%Y-%m-%d"
 # OpenCode ayarindan (/api/provider) okur. Boylece yayina kisisel veri gitmez.
 
 # Kodlama / vibecoding odakli tahmini kalite puanlari (0-100).
-# Benchmark (HumanEval, MMLU, GSM8K) ve LM Arena egilimlerinden turetilmistir.
+# Yerlesik varsayilan; kullanici isterse ozel JSON kaynak URL'i ekleyebilir.
 MODEL_SCORES = {
-    "deepseek-v4.1-flash-free": 94,
-    "ds-free": 90,
+    # Guclu kodlama / agent modelleri
+    "claude-haiku-5-5": 97,
+    "gpt-6.2-sol": 96,
+    "gemini-4-hydrogen": 95,
+    "deepseek-v4.1-flash-1214": 94,
+    "deepseek-v4.1-flash-1017": 93,
+    "deepseek-v4.1-flash-free": 92,
+    "deepseek-yeb": 92,
+    "hexide-auto": 91,
+    "gemini-3.8-flash": 90,
+    "ds-free": 89,
     "iceman-free": 86,
     "big-pickle": 83,
     "hy4-flash-free": 81,
     "tidepool-alpha-free": 79,
     "longcat-2.5-free": 76,
     "nemotron-3.5-super-vl-free": 73,
+    "muse-ember-1.1-free": 72,
     "beam-free": 71,
     "mimo-v2.6-flash-free": 68,
+    "nemotron-vl": 67,
     "nemotron-3.5-lightning-free": 65,
+    "flint-v1.1-free": 62,
     "flint-40b-free": 60,
     "jev-1.13-free": 56,
+    "subq-savant-1.4-free": 55,
 }
-MODEL_SCORE_NOTE = ("Puanlar kodlama/vibecoding odakli tahmini kalite puanidir "
-                    "(HumanEval, MMLU, GSM8K ve LM Arena egilimleri).")
+MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz ozel kaynak URL ile guncelleyebilirsiniz.")
 
 # --------------------------------------------------------------------------
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.5"
+APP_VERSION = "1.6.6"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -177,6 +189,11 @@ state = {
     "handled_errors": {},
     "tab_ping": 0,
     "model_order": [],
+    "pinned_models": [],      # model id listesi; otomatik siralama bunlari oynatmaz
+    "score_source_url": "",   # bos = yerlesik puanlar
+    "score_overrides": {},    # {model_id: score} ozel kaynaktan
+    "auto_sort_daily": False,
+    "last_auto_sort_day": "",
     "buffer_key": "",
     "buffer_ready_at": "",
     "last_good_key": "",
@@ -407,8 +424,20 @@ def refkey(ref):
 
 
 def score_for(model):
-    """Modelin kodlama kalite puani (0-100). Bilinmeyen model icin 50."""
-    return MODEL_SCORES.get(model.get("id", ""), 50)
+    """Modelin kodlama kalite puani (0-100). Ozel kaynak > yerlesik > 50."""
+    mid = str(model.get("id", "") or "")
+    ov = state.get("score_overrides") or {}
+    if mid in ov:
+        try:
+            return max(0, min(100, int(float(ov[mid]))))
+        except Exception:
+            pass
+    return MODEL_SCORES.get(mid, 50)
+
+
+def is_pinned_model(model_or_id):
+    mid = model_or_id if isinstance(model_or_id, str) else str((model_or_id or {}).get("id", ""))
+    return mid in set(state.get("pinned_models") or [])
 
 
 def is_free(model):
@@ -463,7 +492,9 @@ def load_state():
             d = json.load(f)
         for k in ["results", "winner", "finished", "watch_enabled", "primary_sid", "watch_model",
                   "watch_last_check", "cooldown_until", "failovers", "session_baselines",
-                  "handled_errors", "tab_ping", "model_order", "buffer_key", "buffer_ready_at",
+                  "handled_errors", "tab_ping", "model_order", "pinned_models",
+                  "score_source_url", "score_overrides", "auto_sort_daily", "last_auto_sort_day",
+                  "buffer_key", "buffer_ready_at",
                   "pending_retry", "last_good_key", "last_good_at",
                   "model_failures", "day"]:
             if k in d:
@@ -1342,6 +1373,61 @@ def make_result(model, kind, label, detail, reset=""):
     }
 
 
+def mark_model_seen_ok(model_ref):
+    """Normal sohbette yanit geldiyse modeli 'calisiyor' olarak isaretle."""
+    if not isinstance(model_ref, dict):
+        return False
+    mid = str(model_ref.get("id") or "")
+    pid = str(model_ref.get("providerID") or model_ref.get("provider") or "")
+    if not mid:
+        return False
+    key = f"{pid}::{mid}" if pid else None
+    with state_lock:
+        # providerID bilinmiyorsa ayni id'ye sahip kaydi bul
+        if not key:
+            for k in (state.get("results") or {}).keys():
+                if k.endswith("::" + mid) or k == mid:
+                    key = k
+                    break
+        if not key:
+            key = f"unknown::{mid}"
+        prev = (state.get("results") or {}).get(key) or {}
+        # Bugunku kota kaniti varsa ezme.
+        if prev.get("kind") == "quota" and _stamp_date(prev.get("tested", "")) and _stamp_date(prev.get("tested", "")).strftime(DAY_FMT) == today_key():
+            return False
+        if prev.get("kind") == "ok":
+            return False
+        state.setdefault("results", {})[key] = {
+            "key": key,
+            "name": prev.get("name") or model_ref.get("name") or mid,
+            "provider": pid or prev.get("provider") or "",
+            "kind": "ok",
+            "label": "Çalışıyor",
+            "detail": "Sohbette yanıt verdi (normal kullanım).",
+            "reset": "",
+            "tested": stamp(),
+        }
+        save_state()
+    return True
+
+
+def observe_session_success(model_ref, msgs):
+    """Sohbette basarili yanit varsa modeli calisiyor say."""
+    if not isinstance(model_ref, dict) or not model_ref.get("id"):
+        return False
+    ok = False
+    for m in (msgs or []):
+        if not isinstance(m, dict):
+            continue
+        if m.get("type") == "idle":
+            if not (m.get("error") or {}) and m.get("outcome") == "succeeded":
+                ok = True
+                break
+    if ok:
+        return mark_model_seen_ok(model_ref)
+    return False
+
+
 def latest_error_created(msgs):
     best = 0
     for m in msgs or []:
@@ -1471,18 +1557,89 @@ def is_deepseek(model):
 
 
 def default_rank(model):
-    """Varsayilan siralama anahtari (kayitli siralama yokken).
+    """Varsayilan siralama: once yerlesik/ozel kalite puani, sonra saglayici/id."""
+    return (-score_for(model), provider_rank(model), str(model.get("id", "")))
 
-    DeepSeek ailesi her zaman en uste gelir; hangi saglayici eklenmisse onun
-    deepseek modelleri de usttedir. Grup icinde eklenmis (opencode disi)
-    deepseek modelleri once, opencode'un deepseek'i en sonda gelir; kalan
-    modeller eskisi gibi kalite puanina gore siralanir.
-    """
-    if is_deepseek(model):
-        prov = str(model.get("providerID", "")).lower()
-        return (0, 1 if prov == "opencode" else 0, -score_for(model),
-                provider_rank(model), model.get("id", ""))
-    return (1, 0, -score_for(model), provider_rank(model), model.get("id", ""))
+
+def _normalize_score_payload(payload):
+    """{id:score} veya [{id,score}] veya {models:[...]} formatini kabul eder."""
+    out = {}
+    if isinstance(payload, dict) and isinstance(payload.get("models"), list):
+        payload = payload["models"]
+    if isinstance(payload, dict):
+        items = payload.items()
+    elif isinstance(payload, list):
+        items = []
+        for it in payload:
+            if isinstance(it, dict):
+                mid = it.get("id") or it.get("model") or it.get("name")
+                sc = it.get("score") if "score" in it else it.get("value")
+                if mid is not None and sc is not None:
+                    items.append((mid, sc))
+        items = list(items)
+    else:
+        return out
+    for mid, sc in items:
+        try:
+            out[str(mid)] = max(0, min(100, int(float(sc))))
+        except Exception:
+            continue
+    return out
+
+
+def fetch_score_source(url):
+    url = str(url or "").strip()
+    if not url:
+        return {"ok": False, "error": "no_url"}
+    req = urllib.request.Request(url, headers={"User-Agent": "opencode-dashboard"})
+    with urllib.request.urlopen(req, timeout=15) as r:
+        raw = r.read().decode("utf-8", "replace")
+    payload = json.loads(raw)
+    scores = _normalize_score_payload(payload)
+    if not scores:
+        return {"ok": False, "error": "no_scores"}
+    return {"ok": True, "scores": scores, "count": len(scores)}
+
+
+def auto_sort_models(models, use_source=False):
+    """Sabitlenmis modelleri yerinde birakip digerlerini puana gore siralar."""
+    uniq = dedupe_models(list(models))
+    ids = [m.get("id", "") for m in ordered_models(uniq)]
+    if not ids:
+        ids = [m.get("id", "") for m in sorted(uniq, key=default_rank)]
+    pinned = set(state.get("pinned_models") or [])
+    pinned_slots = [(i, mid) for i, mid in enumerate(ids) if mid in pinned]
+    free = [mid for mid in ids if mid not in pinned]
+    by_id = {m.get("id", ""): m for m in uniq}
+    # bilinmeyen id'ler (model listesinde yoksa) sona
+    free_known = [mid for mid in free if mid in by_id]
+    free_unknown = [mid for mid in free if mid not in by_id]
+    free_known.sort(key=lambda mid: default_rank(by_id[mid]))
+    free_sorted = free_known + free_unknown
+    new_ids = [None] * len(ids)
+    for i, mid in pinned_slots:
+        if i < len(new_ids):
+            new_ids[i] = mid
+    it = iter(free_sorted)
+    for i in range(len(new_ids)):
+        if new_ids[i] is None:
+            try:
+                new_ids[i] = next(it)
+            except StopIteration:
+                new_ids[i] = None
+    # append leftovers (shouldn't happen)
+    for mid in free_sorted:
+        if mid not in new_ids:
+            new_ids.append(mid)
+    result = [mid for mid in new_ids if mid]
+    # unique preserve
+    seen = set()
+    out = []
+    for mid in result:
+        if mid not in seen:
+            seen.add(mid)
+            out.append(mid)
+    return out
 
 
 def ordered_models(models):
@@ -2379,6 +2536,7 @@ def maybe_prewarm():
 def watcher_loop():
     last_full = 0.0
     last_cleanup = 0.0
+    seen_success_scan = set()
     while True:
         try:
             # Durdurulduysa (kirmizi buton) hicbir tarama/temizlik yapma.
@@ -2411,7 +2569,28 @@ def watcher_loop():
                                 save_state()
                 except Exception:
                     pass
-            daily_reset()
+            day_changed = daily_reset()
+            # Gunluk otomatik siralama (yalnizca yerlesik puanlar/kaynak ayari; dis istek varsayilan yok)
+            try:
+                if state.get("auto_sort_daily") and state.get("last_auto_sort_day") != today_key() and not state.get("running"):
+                    models = get_models()
+                    src = str(state.get("score_source_url") or "").strip()
+                    if src:
+                        try:
+                            fetched = fetch_score_source(src)
+                            if fetched.get("ok"):
+                                with state_lock:
+                                    state["score_overrides"] = fetched.get("scores") or {}
+                        except Exception:
+                            pass
+                    ids = auto_sort_models(models)
+                    with state_lock:
+                        if state.get("auto_sort_daily") and state.get("last_auto_sort_day") != today_key():
+                            state["model_order"] = ids
+                            state["last_auto_sort_day"] = today_key()
+                            save_state()
+            except Exception:
+                pass
             if state["watch_enabled"] and not state["running"]:
                 with state_lock:
                     state["watch_last_check"] = stamp()
@@ -2455,8 +2634,20 @@ def watcher_loop():
                         with state_lock:
                             state["handled_errors"][sid] = max(
                                 state["handled_errors"].get(sid, 0), start_err)
+                        observe_session_success(s.get("model") or {}, msgs)
                         continue
                     if updated <= base.get("updated", 0):
+                        # Model daha once test edilmediyse ama sohbette kullanildiysa bir kez kontrol et.
+                        mref = s.get("model") or {}
+                        mk = refkey(mref) if mref.get("id") else ""
+                        if mk and sid not in seen_success_scan:
+                            seen_success_scan.add(sid)
+                            if not (state.get("results") or {}).get(mk):
+                                try:
+                                    msgs = api("GET", f"/api/session/{sid}/message", timeout=15).get("data") or []
+                                    observe_session_success(mref, msgs)
+                                except Exception:
+                                    pass
                         continue
 
                     try:
@@ -2495,6 +2686,7 @@ def watcher_loop():
                             with state_lock:
                                 state["handled_errors"][sid] = max(already, err_created)
 
+                    observe_session_success(s.get("model") or {}, msgs)
                     base["updated"] = updated
                     base["last_created"] = max(base.get("last_created", 0), updated)
 
@@ -2859,6 +3051,66 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                     state["model_order"] = ids
                     save_state()
             return self._json({"ok": True, "order": state.get("model_order", [])})
+        if self.path == "/api/model-pin":
+            mid = str(body.get("id") or "").split("::", 1)[-1]
+            pinned = bool(body.get("pinned", True))
+            if mid:
+                with state_lock:
+                    cur = [str(x) for x in (state.get("pinned_models") or []) if str(x)]
+                    if pinned and mid not in cur:
+                        cur.append(mid)
+                    if not pinned:
+                        cur = [x for x in cur if x != mid]
+                    state["pinned_models"] = cur
+                    save_state()
+                return self._json({"ok": True, "id": mid, "pinned": pinned, "pinned_models": state.get("pinned_models", [])})
+            return self._json({"ok": False, "error": "id gerekli"}, 400)
+        if self.path == "/api/model-autosort":
+            url = str(body.get("source_url") or state.get("score_source_url") or "").strip()
+            apply_scores = bool(url)
+            result = {"ok": True}
+            if apply_scores:
+                try:
+                    fetched = fetch_score_source(url)
+                    if fetched.get("ok"):
+                        with state_lock:
+                            state["score_source_url"] = url
+                            state["score_overrides"] = fetched.get("scores") or {}
+                            save_state()
+                        result["source_count"] = fetched.get("count", 0)
+                    else:
+                        result = {"ok": False, "error": fetched.get("error", "fetch_failed")}
+                        return self._json(result)
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)[:200]})
+            try:
+                models = get_models()
+            except Exception:
+                models = []
+            ids = auto_sort_models(models)
+            with state_lock:
+                state["model_order"] = ids
+                state["last_auto_sort_day"] = today_key()
+                if "source_url" in body:
+                    state["score_source_url"] = str(body.get("source_url") or "").strip()
+                    if not state["score_source_url"]:
+                        state["score_overrides"] = {}
+                if "auto_daily" in body:
+                    state["auto_sort_daily"] = bool(body.get("auto_daily"))
+                save_state()
+            return self._json({"ok": True, "order": ids, "count": len(ids), "source_count": result.get("source_count")})
+        if self.path == "/api/model-score-source":
+            with state_lock:
+                if "source_url" in body:
+                    state["score_source_url"] = str(body.get("source_url") or "").strip()
+                if "auto_daily" in body:
+                    state["auto_sort_daily"] = bool(body.get("auto_daily"))
+                if "clear_overrides" in body and body.get("clear_overrides"):
+                    state["score_overrides"] = {}
+                save_state()
+                return self._json({"ok": True, "source_url": state.get("score_source_url", ""),
+                                   "auto_daily": bool(state.get("auto_sort_daily")),
+                                   "override_count": len(state.get("score_overrides") or {})})
         if self.path == "/api/watch":
             with state_lock:
                 state["watch_enabled"] = bool(body.get("enabled", not state["watch_enabled"]))
@@ -2989,7 +3241,11 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             })
         if route == "/api/modelorder":
             with state_lock:
-                return self._json({"ok": True, "order": list(state.get("model_order", []))})
+                return self._json({"ok": True, "order": list(state.get("model_order", [])),
+                                   "pinned": list(state.get("pinned_models", [])),
+                                   "score_source_url": state.get("score_source_url", ""),
+                                   "auto_sort_daily": bool(state.get("auto_sort_daily")),
+                                   "override_count": len(state.get("score_overrides") or {})})
         if route == "/api/api-list":
             return self._json({"ok": True, "providers": read_custom_providers()})
         if route == "/api/api-job":

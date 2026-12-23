@@ -187,6 +187,19 @@ I18N = {
         "stale_reload": "Yeniden yükle",
         "order_saved": "Sıralama kaydedildi",
         "order_default": "Varsayılan sıralama yüklendi",
+        "auto_sort": "Otomatik sırala",
+        "auto_sorting": "Sıralanıyor...",
+        "auto_sort_done": "Sıralama güncellendi",
+        "auto_sort_desc": "Yerleşik puanlara göre sıralar; 📌 sabitlenenler yerinde kalır.",
+        "pin_toggle": "Sabitle / sabitlemeyi kaldır",
+        "pin_do": "Bu modeli bu sıraya sabitle",
+        "pin_unpin": "Sabitlemeyi kaldır",
+        "pinned": "Sabitlendi",
+        "score_source": "Puan kaynağı (isteğe bağlı JSON URL)",
+        "score_source_ph": "https://.../scores.json",
+        "score_source_hint": "Boş bırakılırsa yerleşik puanlar kullanılır. JSON formatı: {\"model-id\": 95} veya [{\"id\":\"model-id\",\"score\":95}].",
+        "auto_sort_daily": "Günlük otomatik sırala",
+        "source_saved": "Kaynak ayarı kaydedildi",
         "score_note": "Puanlar kodlama/vibecoding odaklı tahmini kalite puanıdır (HumanEval, MMLU, GSM8K ve LM Arena eğilimleri).",
         "note_manual": "Manuel model testi",
         "note_ready": "Hazır model seçiliyor...",
@@ -380,6 +393,19 @@ I18N = {
         "stale_reload": "Reload",
         "order_saved": "Order saved",
         "order_default": "Default order restored",
+        "auto_sort": "Auto sort",
+        "auto_sorting": "Sorting...",
+        "auto_sort_done": "Order updated",
+        "auto_sort_desc": "Sorts by built-in scores; 📌 pinned models stay in place.",
+        "pin_toggle": "Pin / unpin",
+        "pin_do": "Pin this model to this position",
+        "pin_unpin": "Unpin",
+        "pinned": "Pinned",
+        "score_source": "Score source (optional JSON URL)",
+        "score_source_ph": "https://.../scores.json",
+        "score_source_hint": "Leave empty to use built-in scores. JSON format: {\"model-id\": 95} or [{\"id\":\"model-id\",\"score\":95}].",
+        "auto_sort_daily": "Auto-sort daily",
+        "source_saved": "Source setting saved",
         "score_note": "Scores are estimated coding/vibecoding quality (HumanEval, MMLU, GSM8K and LM Arena trends).",
         "note_manual": "Manual model test",
         "note_ready": "Selecting a ready model...",
@@ -517,6 +543,10 @@ button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(-
 .reorder-btn{width:30px;height:30px;border:1px solid var(--tblr-border-color);background:var(--tblr-bg-surface);color:var(--tblr-secondary-color);border-radius:5px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .reorder-btn:hover:not(:disabled){background:var(--oc-accent-soft);border-color:var(--oc-accent-border);color:var(--oc-accent-ink)}
 .reorder-btn:disabled{opacity:.3;cursor:default}
+.pin-btn{font-size:14px;line-height:1;opacity:.45;filter:grayscale(1);width:30px;height:30px}
+.pin-btn:hover{opacity:1;filter:none}
+.pin-btn.active,.pin-btn[aria-pressed="true"]{opacity:1;filter:none;border-color:#fed7aa;background:#fff7ed}
+.drag-item.is-pinned{background:linear-gradient(90deg, rgba(255,247,237,.85), transparent 45%)}
 .oc-modal{display:none;position:fixed;inset:0;z-index:1060;background:rgba(28,25,23,.55);align-items:center;justify-content:center;padding:18px}
 .oc-modal.show{display:flex}
 .oc-modal-box{background:var(--tblr-bg-surface);border:1px solid var(--tblr-border-color);border-radius:8px;padding:22px;max-width:360px;width:100%;text-align:center;box-shadow:0 16px 40px rgba(0,0,0,.18)}
@@ -777,6 +807,40 @@ function renumber(){
 function getOrder(){const list=document.getElementById('orderList');return list?[...list.querySelectorAll('.drag-item')].map(x=>x.dataset.key):[];}
 function saveOrder(){const st=document.getElementById('orderStatus');post('/api/modelorder',{order:getOrder()},()=>{if(st)st.textContent=T.order_saved;setTimeout(()=>{if(st)st.textContent='';},2200);});}
 function resetOrder(){const st=document.getElementById('orderStatus');post('/api/modelorder',{order:[]},()=>{if(st)st.textContent=T.order_default;setTimeout(()=>location.reload(),800);});}
+function togglePin(btn){
+  const id=btn&&btn.dataset?btn.dataset.pinId:''; if(!id) return;
+  const pinned=!(btn.dataset.pinned==='true');
+  fetch('/api/model-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:id,pinned:pinned})})
+    .then(r=>r.json()).then(d=>{
+      if(!d||!d.ok){showToast((d&&d.error)||'error');return;}
+      document.querySelectorAll('[data-pin-id="'+CSS.escape(id)+'"]').forEach(b=>{
+        b.dataset.pinned=String(!!d.pinned); b.setAttribute('aria-pressed',String(!!d.pinned));
+        b.classList.toggle('active',!!d.pinned);
+        const item=b.closest('.drag-item'); if(item) item.classList.toggle('is-pinned',!!d.pinned);
+      });
+      showToast(d.pinned?(T.pinned||'Pinned'):(T.pin_unpin||'Unpinned'));
+    }).catch(e=>showToast(String(e)));
+}
+function autoSort(){
+  const b=document.getElementById('autoSortBtn'); if(b) b.disabled=true;
+  const st=document.getElementById('orderStatus'); if(st) st.textContent=T.auto_sorting||'...';
+  const url=(document.getElementById('scoreSourceUrl')||{}).value||'';
+  const auto_daily=!!(document.getElementById('autoSortDaily')||{}).checked;
+  fetch('/api/model-autosort',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_url:url,auto_daily:auto_daily})})
+    .then(r=>r.json()).then(d=>{
+      if(b) b.disabled=false;
+      if(!d||!d.ok){ if(st) st.textContent=''; showToast(T.update_error.replace('{err}',(d&&d.error)||'error')); return; }
+      if(st) st.textContent=T.auto_sort_done||'ok';
+      setTimeout(()=>location.reload(),500);
+    }).catch(e=>{ if(b) b.disabled=false; if(st) st.textContent=''; showToast(String(e)); });
+}
+function saveScoreSource(){
+  const url=(document.getElementById('scoreSourceUrl')||{}).value||'';
+  const auto_daily=!!(document.getElementById('autoSortDaily')||{}).checked;
+  fetch('/api/model-score-source',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_url:url,auto_daily:auto_daily})})
+    .then(r=>r.json()).then(d=>{ if(d&&d.ok) showToast(T.source_saved||'Saved'); else showToast((d&&d.error)||'error'); })
+    .catch(e=>showToast(String(e)));
+}
 document.addEventListener('DOMContentLoaded',()=>{
   initDrag();initTouchDrag();initFilters();
   var ap=document.getElementById('aboutPlatform');
@@ -1202,6 +1266,9 @@ def render(od, lang="tr"):
         werror = state["watch_error"]
         failovers = list(state["failovers"])[-10:]
         primary_sid = state["primary_sid"]
+        pinned_set = set(state.get("pinned_models") or [])
+        score_source_url = str(state.get("score_source_url") or "")
+        auto_sort_daily = bool(state.get("auto_sort_daily"))
 
     names = {mkey(m): m.get("name", m.get("id")) for m in models}
     primary = next((s for s in sessions if s.get("id") == primary_sid), None)
@@ -1240,12 +1307,15 @@ def render(od, lang="tr"):
             media_bool = supports_media(m)
             blob = esc(f"{m.get('name', '')} {m.get('id', '')} {provider_label(pid)}".lower())
             winner_badge = f' <span class="badge ms-1" style="background:var(--oc-accent-soft);color:var(--oc-accent-ink);border:1px solid var(--oc-accent-border)">{tr(lang, "active_winner")}</span>' if key == winner else ""
+            mid = m.get("id","")
+            pin_badge = f' <span class="badge ms-1" style="background:#fff7ed;color:#9a3412;border:1px solid #fed7aa" title="{esc(tr(lang, "pinned"))}">📌</span>' if mid in pinned_set else ""
             sc = score_for(m)
             bar_color = "#16a34a" if sc >= 85 else ("#ea580c" if sc >= 70 else "#a8a29e")
+            pin_pressed = 'true' if mid in pinned_set else 'false'
             rows += f"""
             <tr data-kind="{kind}" data-model-row="1" data-free="{1 if free_bool else 0}" data-media="{1 if media_bool else 0}" data-search="{blob}">
               <td>
-                <div class="fw-semibold">{esc(m.get('name'))}{winner_badge}</div>
+                <div class="fw-semibold">{esc(m.get('name'))}{winner_badge}{pin_badge}</div>
                 <div class="text-muted font-mono" style="font-size:11.5px">{esc(m.get('id'))}</div>
               </td>
               <td class="text-secondary">{free}</td>
@@ -1257,6 +1327,7 @@ def render(od, lang="tr"):
               </td>
               <td>{cell}</td>
               <td class="text-end">
+                <button class="btn btn-sm btn-icon btn-ghost-secondary me-1" data-pin-id="{esc(mid)}" data-pinned="{pin_pressed}" onclick="togglePin(this)" title="{esc(tr(lang, 'pin_toggle'))}" aria-label="{esc(tr(lang, 'pin_toggle'))}" aria-pressed="{pin_pressed}">📌</button>
                 <button class="btn btn-sm btn-outline-secondary" data-key="{esc(key)}" data-name="{esc(m.get('name') or m.get('id') or key)}" onclick="testOne(this)">{tr(lang, "try_btn")}</button>
               </td>
             </tr>"""
@@ -1296,12 +1367,17 @@ def render(od, lang="tr"):
         alt = alt_counts.get(mid, 1) - 1
         alt_txt = f' · {esc(tr(lang, "backup", n=alt))}' if alt > 0 else ""
         bar_color = "#16a34a" if sc >= 85 else ("#ea580c" if sc >= 70 else "#a8a29e")
+        pinned = mid in pinned_set
+        pin_cls = "is-pinned" if pinned else ""
+        pin_pressed = "true" if pinned else "false"
+        pin_title = tr(lang, "pin_unpin") if pinned else tr(lang, "pin_do")
         order_items += f"""
-        <div class="drag-item" draggable="true" data-key="{esc(mid)}" data-idx="{i}">
+        <div class="drag-item {pin_cls}" draggable="true" data-key="{esc(mid)}" data-idx="{i}">
           <span class="drag-handle" aria-hidden="true">{ICO_GRIP}</span>
           <span class="prio-num">{i + 1}</span>
+          <button class="reorder-btn pin-btn {'active' if pinned else ''}" data-pin-id="{esc(mid)}" data-pinned="{pin_pressed}" onclick="togglePin(this)" title="{esc(pin_title)}" aria-label="{esc(tr(lang, 'pin_toggle'))}" aria-pressed="{pin_pressed}">📌</button>
           <div class="flex-fill" style="min-width:0">
-            <div class="fw-semibold text-truncate">{esc(m.get('name', mid))}</div>
+            <div class="fw-semibold text-truncate">{esc(m.get('name', mid))}{' <span class="badge ms-1" style="background:#fff7ed;color:#9a3412;border:1px solid #fed7aa">📌</span>' if pinned else ''}</div>
             <div class="text-muted small"><span class="font-mono">{esc(mid)}</span> · {esc(pname)}{alt_txt}</div>
           </div>
           <div class="oc-score-cell d-none d-sm-flex" title="{esc(tr(lang, 'score_note'))}">
@@ -1556,11 +1632,29 @@ def render(od, lang="tr"):
                 <div>
                   <h2 class="card-title">{tr(lang, "order_title")}</h2>
                   <div class="text-secondary small mt-1">{tr(lang, "order_desc")}</div>
+                  <div class="text-secondary small mt-1">{tr(lang, "auto_sort_desc")}</div>
                 </div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                   <span id="orderStatus" class="small fw-semibold" style="color:#15803d" role="status" aria-live="polite"></span>
+                  <button class="btn btn-outline-primary btn-sm" id="autoSortBtn" onclick="autoSort()">{tr(lang, "auto_sort")}</button>
                   <button class="btn btn-primary btn-sm" onclick="saveOrder()">{tr(lang, "save_order")}</button>
                   <button class="btn btn-outline-secondary btn-sm" onclick="resetOrder()">{tr(lang, "reset_order")}</button>
+                </div>
+              </div>
+              <div class="card-body border-bottom py-3">
+                <div class="row g-2 align-items-end">
+                  <div class="col-md-8">
+                    <label class="form-label small mb-1" for="scoreSourceUrl">{tr(lang, "score_source")}</label>
+                    <input id="scoreSourceUrl" class="form-control form-control-sm" type="url" value="{esc(score_source_url)}" placeholder="{esc(tr(lang, 'score_source_ph'))}">
+                    <div class="form-hint small mt-1">{tr(lang, "score_source_hint")}</div>
+                  </div>
+                  <div class="col-md-4">
+                    <label class="form-check form-switch m-0">
+                      <input class="form-check-input" type="checkbox" id="autoSortDaily" {'checked' if auto_sort_daily else ''} onchange="saveScoreSource()">
+                      <span class="form-check-label small">{tr(lang, "auto_sort_daily")}</span>
+                    </label>
+                    <button class="btn btn-sm btn-outline-secondary mt-2" onclick="saveScoreSource()">{tr(lang, "save")}</button>
+                  </div>
                 </div>
               </div>
               <div id="orderList">{order_items}</div>

@@ -84,7 +84,7 @@ OpenCode server and never sends your data to a third-party service.
 - 📱 **Phone/LAN access (optional)** – start with `--lan` to open the dashboard
   from another device on your network.
 - 📦 **No extra dependencies** – Python standard library only.
-- 🔄 **Automatic updates** – the Windows EXE checks for a new version in the background, downloads and installs it silently, and restarts itself; a short toast/tray notice shows it is updating. Turn it off with the **Auto-update** switch in the Update dialog, or press **Update** to do it in one click. In the phone app's update dialog, **Update PC** and **Update phone** let you update the PC and the phone app separately by hand; the phone button downloads the APK and opens the installer.
+- 🔄 **Automatic updates** – the Windows EXE checks for a new version shortly after launch and every hour, downloads and installs it silently, and restarts itself; a short toast/tray notice shows it is updating. Turn it off with the **Auto-update** switch in the Update dialog, or press **Update** to do it in one click. In the phone app's update dialog, **Update PC** and **Update phone** let you update the PC and the phone app separately by hand; the phone button downloads the APK and opens the installer.
 - 🔑 **Add API (new)** – open **Add API** in the sidebar and enter only the base URL and API key. Model lists of known providers are fetched from their `/models` endpoint and picked from a dropdown (no typos); you can also type a model by hand. **Save** makes the panel open a chat in OpenCode, add the provider to the config through that chat, test it with `selamün aleyküm, sen kimsin?` and show the result. If the test fails, the same chat asks the panel's last working model to explain the cause and fix in 1–2 sentences. Added APIs are listed on the right; **Test** and **Delete** also run through a chat, which is deleted when the job finishes.
 
 ![Add API page](docs/api-add.jpeg)
@@ -92,7 +92,7 @@ OpenCode server and never sends your data to a third-party service.
 ## Requirements
 
 - Windows 10/11
-- Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11; install it on Windows Server)
+- Microsoft Edge WebView2 Runtime (preinstalled on Windows 10/11; if missing, the panel opens in your default browser automatically with no extra install; you can still install it from the tray's **WebView2 setup** item)
 - Python 3.10 or newer
 - OpenCode desktop app (the dashboard reads the local OpenCode server)
 

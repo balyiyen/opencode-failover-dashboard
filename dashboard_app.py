@@ -545,6 +545,155 @@ def _animate_tray(icon, base, kind, after, frames=7, delay=0.045):
     threading.Thread(target=run, daemon=True).start()
 
 
+def run_browser_mode(od, httpd, url):
+    """WebView2 yoksa: paneli varsayilan tarayicida ac, tepsi ve izleme surer.
+
+    Boylece ek kurulum gerekmez; EXE tek basina calisir.
+    """
+    import urllib.request
+    import webbrowser
+
+    quitting = {"v": False}
+    tray = {"icon": None, "base": None, "busy": False, "enabled": True}
+
+    def open_panel(icon=None, item=None):
+        try:
+            webbrowser.open(url)
+        except Exception:
+            pass
+
+    def _api(path, body=None):
+        data = json.dumps(body or {}).encode("utf-8")
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{od.PORT}{path}", data=data, method="POST",
+            headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=3) as r:
+            return json.loads(r.read() or b"{}")
+
+    def _status():
+        with urllib.request.urlopen(
+                f"http://127.0.0.1:{od.PORT}/api/status", timeout=3) as r:
+            return json.loads(r.read() or b"{}")
+
+    def _apply_tray(enabled):
+        tray["enabled"] = enabled
+        icon = tray["icon"]
+        if icon is None:
+            return
+        try:
+            icon.icon = (tray["base"] if enabled
+                         else _tray_frame(tray["base"], "stop", 1.0))
+            icon.title = ("OpenCode Dashboard" if enabled else
+                          "OpenCode Dashboard - \u0130zleme durduruldu")
+        except Exception:
+            pass
+
+    def toggle_watch(icon=None, item=None):
+        if tray["busy"] or tray["icon"] is None:
+            return
+        tray["busy"] = True
+        target = not tray["enabled"]
+
+        def api_call():
+            try:
+                if target:
+                    _api("/api/watch", {"enabled": True})
+                else:
+                    _api("/api/stop")
+            except Exception:
+                pass
+
+        threading.Thread(target=api_call, daemon=True).start()
+
+        def done():
+            _apply_tray(target)
+            tray["busy"] = False
+
+        _animate_tray(tray["icon"], tray["base"],
+                      "play" if target else "stop", done)
+
+    def toggle_label(item):
+        return "Ba\u015flat" if not tray["enabled"] else "Durdur"
+
+    def quit_app(icon=None, item=None):
+        quitting["v"] = True
+        try:
+            if icon:
+                icon.stop()
+        except Exception:
+            pass
+        try:
+            if httpd:
+                httpd.shutdown()
+        except Exception:
+            pass
+        os._exit(0)
+
+    od.SHOW_CALLBACK = open_panel
+
+    try:
+        import pystray
+        base = _tray_image()
+        tray["base"] = base
+        icon = pystray.Icon(
+            "opencode-dashboard",
+            base,
+            "OpenCode Dashboard",
+            menu=pystray.Menu(
+                pystray.MenuItem(toggle_label, toggle_watch, default=True),
+                pystray.MenuItem("Taray\u0131c\u0131da a\u00e7", open_panel),
+                pystray.MenuItem("WebView2 kurulumu", lambda i=None, it=None: open_webview2_guide()),
+                pystray.MenuItem("\u00c7\u0131k\u0131\u015f", quit_app),
+            ),
+        )
+        tray["icon"] = icon
+
+        def sync_loop():
+            seen = ""
+            while not quitting["v"]:
+                time.sleep(3)
+                if tray["busy"] or tray["icon"] is None:
+                    continue
+                try:
+                    d = _status()
+                except Exception:
+                    continue
+                u = d.get("update") or {}
+                st = u.get("status") or ""
+                try:
+                    if st == "downloading" and seen != "downloading":
+                        seen = "downloading"
+                        tray["icon"].notify(
+                            "Otomatik güncelleme: v%s indiriliyor…" % (u.get("latest") or ""),
+                            "OpenCode Dashboard")
+                    elif st == "installing" and seen != "installing":
+                        seen = "installing"
+                        tray["icon"].notify(
+                            "Güncelleme kuruluyor, uygulama yeniden başlıyor…",
+                            "OpenCode Dashboard")
+                except Exception:
+                    pass
+                enabled = bool(d.get("watch_enabled"))
+                if enabled != tray["enabled"]:
+                    _apply_tray(enabled)
+
+        threading.Thread(target=sync_loop, daemon=True).start()
+        # Ilk acilista paneli varsayilan tarayicida ac.
+        open_panel()
+        icon.run()
+        return
+    except Exception as e:
+        log("tarayici modu tepsi hatasi: %r" % (e,))
+
+    # Tepsi kurulamadiysa bile paneli tarayicida ac ve sunucuyu ayakta tut.
+    open_panel()
+    try:
+        if httpd:
+            httpd.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
 def run_window():
     import opencode_dashboard as od
 
@@ -558,13 +707,8 @@ def run_window():
         % (bool(httpd), od.PORT, has_webview2))
 
     if not has_webview2:
-        log("webview2 yok: kullaniciya bildiriliyor")
-        webview2_prompt()
-        try:
-            if httpd:
-                httpd.shutdown()
-        except Exception:
-            pass
+        log("webview2 yok: tarayici moduna geciliyor")
+        run_browser_mode(od, httpd, url)
         return
 
     try:

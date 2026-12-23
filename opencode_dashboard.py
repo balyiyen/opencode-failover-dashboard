@@ -102,7 +102,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.6"
+APP_VERSION = "1.6.7"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -2554,7 +2554,7 @@ def watcher_loop():
 
             # Hata taramasi daha seyrek (WATCH_INTERVAL).
             if time.time() - last_full < WATCH_INTERVAL:
-                time.sleep(MEDIA_POLL_SECONDS)
+                time.sleep(max(0.5, WATCH_INTERVAL - (time.time() - last_full)))
                 continue
             last_full = time.time()
             # 10 dakikadan eski yarim mesaj kaydini temizle (baska failover tetiklenmezse kalmasin).
@@ -2936,7 +2936,7 @@ def start_update():
 
 
 AUTO_UPDATE_FIRST_DELAY = 20
-AUTO_UPDATE_INTERVAL = 6 * 3600
+AUTO_UPDATE_INTERVAL = 3600  # her saat basi kontrol
 
 
 def _auto_update_enabled():

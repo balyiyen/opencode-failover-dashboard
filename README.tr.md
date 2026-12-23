@@ -40,7 +40,7 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 - 🚀 **Windows ile başlar** – EXE kendini Windows başlangıç listesine ekler. Görev Yöneticisi → Başlangıç'tan istediğiniz zaman devre dışı bırakabilirsiniz; uygulama bu seçime saygı duyar. İkinci kez açılırsa yeni pencere açmaz, mevcut pencereyi öne getirir.
 - 📱 **Telefon/LAN erişimi (isteğe bağlı)** – `--lan` ile başlatınca panelden ağınızdaki başka cihazlar da açabilir.
 - 📦 **Ek bağımlılık yok** – yalnızca Python standart kütüphanesi.
-- 🔄 **Otomatik güncelleme** – Windows EXE yeni sürümü arka planda kontrol eder, sessizce indirip kurar ve kendini yeniden başlatır; panelde/tepside kısa bir "güncelleniyor" bildirimi görünür. Güncelleme penceresindeki **Otomatik güncelle** anahtarını kapatabilir ya da **Güncelleme** düğmesiyle tek tıkla güncelleyebilirsiniz. Telefon uygulamasındaki güncelleme penceresinden **PC'yi güncelle** ve **Telefonu güncelle** düğmeleriyle hem PC hem telefon uygulaması ayrı ayrı elle güncellenebilir; telefon düğmesi APK'yı indirip kurulum ekranını açar.
+- 🔄 **Otomatik güncelleme** – Windows EXE açılıştan kısa süre sonra ve her saat başı yeni sürümü kontrol eder, sessizce indirip kurar ve kendini yeniden başlatır; panelde/tepside kısa bir "güncelleniyor" bildirimi görünür. Güncelleme penceresindeki **Otomatik güncelle** anahtarını kapatabilir ya da **Güncelleme** düğmesiyle tek tıkla güncelleyebilirsiniz. Telefon uygulamasındaki güncelleme penceresinden **PC'yi güncelle** ve **Telefonu güncelle** düğmeleriyle hem PC hem telefon uygulaması ayrı ayrı elle güncellenebilir; telefon düğmesi APK'yı indirip kurulum ekranını açar.
 - 🔑 **API ekle (yeni)** – sol menüden **API ekle** sayfasını açın; yalnızca Base URL ve API anahtarını girin. Desteklenen sağlayıcıların model listesi `/models` ucundan otomatik çekilir ve seçtirilir (yazım hatası olmaz), isterseniz modeli elle yazabilirsiniz. **Kaydet**'e bastığınızda panel OpenCode'ta bir sohbet açar, sağlayıcıyı o sohbet üzerinden ayar dosyasına ekler, `selamün aleyküm, sen kimsin?` ile test eder ve sonucu gösterir. Test başarısız olursa aynı sohbette panelin son çalışan modeli hatanın sebebini ve çözümünü 1-2 cümleyle anlatır. Eklenen API'ler sağdaki listede görünür; **Test** ve **Sil** de sohbet üzerinden yapılır, iş bitince sohbet silinir.
 
 ![API ekle sayfası](docs/api-add.jpeg)
@@ -48,7 +48,7 @@ Her şey kendi makinenizde çalışır. Panel yalnızca yerel OpenCode sunucusuy
 ## Gereksinimler
 
 - Windows 10/11
-- Microsoft Edge WebView2 Runtime (Windows 10/11'de hazır gelir; Windows Server'da kurulmalı)
+- Microsoft Edge WebView2 Runtime (Windows 10/11'de hazır gelir; yoksa panel otomatik olarak varsayılan tarayıcıda açılır, ek kurulum gerekmez; istenirse tepsideki **WebView2 kurulumu** ile kurulabilir)
 - Python 3.10 veya daha yeni
 - OpenCode masaüstü uygulaması (panel yerel OpenCode sunucusunu okur)
 

@@ -694,7 +694,7 @@ function markStale(){
       .catch(()=>setTimeout(recover,6000));
   })();
 }
-function ping(){fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:TAB_ID})}).then(r=>r.json()).then(d=>{if(!d.active){markStale();return;}setTimeout(ping,4000);}).catch(()=>setTimeout(ping,6000));}
+function ping(){if(document.hidden){setTimeout(ping,8000);return;}fetch('/api/ping',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:TAB_ID})}).then(r=>r.json()).then(d=>{if(!d.active){markStale();return;}setTimeout(ping,8000);}).catch(()=>setTimeout(ping,8000));}
 let _updSeen='';
 function handleUpdate(u){
   if(!u)return;
@@ -713,6 +713,7 @@ function handleUpdate(u){
 }
 function poll(){
   if(stale)return;
+  if(document.hidden){setTimeout(poll,3000);return;}
   fetch('/api/status?lang='+LANG).then(r=>r.json()).then(d=>{
     const t=document.getElementById('tstate'),b=document.getElementById('bar');
     const wb=document.getElementById('watchBadge'),wbtn=document.getElementById('watchBtn');

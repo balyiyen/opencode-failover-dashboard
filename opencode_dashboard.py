@@ -33,7 +33,32 @@ HOST = os.environ.get("DASHBOARD_HOST", "").strip() or ("0.0.0.0" if "--lan" in 
 # yaninda kalsin ki kullanici ayarlari her seferinde sifirlanmasin.
 APP_DIR = (os.path.dirname(sys.executable) if getattr(sys, "frozen", False)
            else os.path.dirname(os.path.abspath(__file__)))
-STATE_FILE = os.path.join(APP_DIR, "test_state.json")
+# Kullanici verileri (durum, pencere konumu, guncelleme isareti) masaustunde
+# gorunmesin; LocalAppData altinda tutulur.
+DATA_DIR = os.path.join(
+    os.environ.get("LOCALAPPDATA") or os.environ.get("APPDATA")
+    or os.path.expanduser("~"), "OpenCodeDashboard")
+STATE_FILE = os.path.join(DATA_DIR, "state.json")
+UPDATE_PENDING_FILE = os.path.join(DATA_DIR, "update_pending.json")
+LEGACY_STATE_FILE = os.path.join(APP_DIR, "test_state.json")
+LEGACY_UPDATE_PENDING = os.path.join(APP_DIR, "update_pending.json")
+
+
+def migrate_legacy_files():
+    """Eski surumlerin EXE yanina yazdigi dosyalari LocalAppData'ya tasi."""
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+    except Exception:
+        return
+    for src, dst in (
+        (LEGACY_STATE_FILE, STATE_FILE),
+        (LEGACY_UPDATE_PENDING, UPDATE_PENDING_FILE),
+    ):
+        try:
+            if os.path.exists(src) and not os.path.exists(dst):
+                os.replace(src, dst)
+        except Exception:
+            pass
 def _find_cli():
     # Sirali arama: OPENCODE_CLI env > OpenCode masaustu kurulumu > PATH.
     env = os.environ.get("OPENCODE_CLI", "").strip()
@@ -102,7 +127,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.7"
+APP_VERSION = "1.6.8"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -478,6 +503,7 @@ def dedupe_models(models):
 
 def save_state():
     try:
+        os.makedirs(DATA_DIR, exist_ok=True)
         with open(STATE_FILE, "w", encoding="utf-8") as f:
             json.dump(state, f, ensure_ascii=False, indent=1)
     except Exception as e:
@@ -515,7 +541,7 @@ def consume_update_marker():
     Isaret dosyasi yalnizca beklenen surum gercekten acilirsa bildirime donusur;
     geri alma olursa sessizce silinir (yanlis "guncellendi" demeyiz).
     """
-    path = os.path.join(APP_DIR, "update_pending.json")
+    path = UPDATE_PENDING_FILE
     if not os.path.exists(path):
         return
     to = ""
@@ -2825,7 +2851,7 @@ def _download_and_replace(url, latest=""):
         save_state()
     try:
         # Yeni surum basariyla acilirsa "guncellendi" bildirimi gosterilir.
-        with open(os.path.join(APP_DIR, "update_pending.json"), "w", encoding="utf-8") as f:
+        with open(UPDATE_PENDING_FILE, "w", encoding="utf-8") as f:
             json.dump({"to": pretty_version(latest)}, f)
     except Exception:
         pass
@@ -3311,7 +3337,7 @@ def port_busy():
 def log_crash():
     import traceback
     try:
-        path = os.path.join(APP_DIR, "opencode_dashboard.log")
+        path = os.path.join(DATA_DIR, "opencode_dashboard.log")
         with open(path, "a", encoding="utf-8") as f:
             f.write("\n--- %s ---\n" % datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
             traceback.print_exc(file=f)
@@ -3321,6 +3347,7 @@ def log_crash():
 
 def main(open_browser=None, block=True):
     try:
+        migrate_legacy_files()
         load_state()
         consume_update_marker()
         daily_reset()

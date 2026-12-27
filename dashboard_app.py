@@ -724,8 +724,15 @@ def run_window():
                 pass
         return
 
-    # Son pencere konumu/boyutu EXE'nin yaninda saklanir.
-    geo_file = os.path.join(od.APP_DIR, "window_geometry.json")
+    # Son pencere konumu/boyutu LocalAppData altinda saklanir (masaustunde dosya cikmaz).
+    geo_file = os.path.join(od.DATA_DIR, "window_geometry.json")
+    try:
+        os.makedirs(od.DATA_DIR, exist_ok=True)
+        legacy_geo = os.path.join(od.APP_DIR, "window_geometry.json")
+        if not os.path.exists(geo_file) and os.path.exists(legacy_geo):
+            os.replace(legacy_geo, geo_file)
+    except Exception:
+        pass
 
     def load_geometry():
         try:

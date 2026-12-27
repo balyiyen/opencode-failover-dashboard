@@ -116,7 +116,7 @@ could be ported, but that is not supported out of the box.
 
 Download the [latest EXE](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) and **double-click it**. The file name includes the version (e.g. `OpenCode.Dashboard-1.6.2.exe`), and the same version appears in the EXE's **Properties → Details**. No Python,
 terminal, or dependencies are needed: it opens its own window, starts
-OpenCode if it is closed, and enables LAN access. Its state file lives next to the EXE.
+OpenCode if it is closed, and enables LAN access. Its state and window position are stored in `%LOCALAPPDATA%\OpenCodeDashboard`, not on the Desktop.
 Closing the window leaves the app running in the tray; use tray → **Exit** to quit.
 
 To rebuild from source: `python -m PyInstaller "OpenCode Dashboard.spec"` (the spec embeds the version from `APP_VERSION`).

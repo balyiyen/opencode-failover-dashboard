@@ -1109,6 +1109,15 @@ if __name__ == "__main__":
         if signal_existing():
             log("mevcut ornek one getirildi; bu ornek kapaniyor")
             sys.exit(0)
+        # Guncelleme sonrasi kalan eski EXE yedegini temizle (.bak).
+        if getattr(sys, "frozen", False):
+            try:
+                bak = sys.executable + ".bak"
+                if os.path.exists(bak):
+                    os.remove(bak)
+                    log("eski guncelleme yedegi silindi: %s" % bak)
+            except Exception as e:
+                log("yedek temizleme hatasi: %r" % (e,))
         ensure_opencode_running()
         run_window()
         log("run_window bitti")

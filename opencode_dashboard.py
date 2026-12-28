@@ -127,7 +127,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.8"
+APP_VERSION = "1.6.9"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -2904,7 +2904,9 @@ def _download_and_replace(url, latest=""):
         "ping -n 3 127.0.0.1 >nul 2>&1",
         f'copy /y "{target}.bak" "{target}" >nul 2>&1',
         f'start "" "{target}"',
+        f'del "{target}.bak" >nul 2>&1',
         ":done",
+        f'del "{target}.bak" >nul 2>&1',
         'del "%~f0"',
     ]
     with open(bat, "w", encoding="utf-8", newline="") as f:

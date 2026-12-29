@@ -57,6 +57,7 @@ I18N = {
         "phone_open": "Telefondan aç",
         "phone_title": "Telefondan aç",
         "phone_hint": "QR kodu telefonunuzla okutun veya adresi tarayıcıya yazın. Tarayıcı menüsünden 'Ana ekrana ekle' ile uygulama gibi açabilirsiniz.",
+        "phone_tailscale": "Tailscale ile uzaktan",
         "copy": "Adresi kopyala",
         "copied": "Kopyalandı",
         "timeline_empty": "Henüz otomatik geçiş kaydı yok. Bir model hata verdiğinde failover geçmişi burada listelenir.",
@@ -263,6 +264,7 @@ I18N = {
         "phone_open": "Open on phone",
         "phone_title": "Open on phone",
         "phone_hint": "Scan the QR code with your phone or enter the address in your browser. Use 'Add to Home screen' to open it like an app.",
+        "phone_tailscale": "Remote via Tailscale",
         "copy": "Copy address",
         "copied": "Copied",
         "timeline_empty": "No automatic switches recorded yet. Failover events will appear here when triggered.",
@@ -669,7 +671,8 @@ document.addEventListener('keydown',e=>{
   }
 });
 function copyPhoneUrl(btn){
-  const u=document.getElementById('phoneUrl')?.textContent||'';
+  const id=btn.dataset.target||'phoneUrl';
+  const u=document.getElementById(id)?.textContent||'';
   const done=()=>{const old=btn.textContent;btn.textContent=T.copied;setTimeout(()=>btn.textContent=old,1500);};
   if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(u).then(done).catch(()=>done()); else done();
 }
@@ -1808,6 +1811,12 @@ def render(od, lang="tr"):
           <button class="btn btn-primary btn-sm" onclick="copyPhoneUrl(this)">{tr(lang, "copy")}</button>
           <button class="btn btn-outline-secondary btn-sm" onclick="closePhone()">{tr(lang, "close")}</button>
         </div>
+        {f'''<div class="mt-3 pt-3 border-top">
+          <div class="small text-secondary mb-2">{tr(lang, "phone_tailscale")}</div>
+          <img src="/qr.png?u=ts" width="170" height="170" alt="QR">
+          <code id="phoneTailscaleUrl">{esc(od.tailscale_url())}</code>
+          <div class="mt-2"><button class="btn btn-outline-secondary btn-sm" data-target="phoneTailscaleUrl" onclick="copyPhoneUrl(this)">{tr(lang, "copy")}</button></div>
+        </div>''' if od.tailscale_url() and od.tailscale_url() != lan_url() else ''}
       </div>
     </div>
     <div id="toast" role="status" aria-live="polite"><span id="toastText"></span><button onclick="closeToast()" aria-label="{esc(tr(lang, 'close'))}">✕</button></div>

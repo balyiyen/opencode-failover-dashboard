@@ -125,11 +125,12 @@ To rebuild from source: `python -m PyInstaller "OpenCode Dashboard.spec"` (the s
 
 Download the [latest APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) to your phone, open it, allow installation
 from unknown sources, and install. On first launch the app scans the local
-network for the PC dashboard and saves the address automatically; when the PC's
-IP changes, a connection error triggers a fresh scan. Use **Find server** in the
-menu to scan manually or **Address** to enter it by hand (e.g.
-`http://192.168.1.50:8089`). Keep the dashboard running on the PC and use the
-same Wi-Fi.
+network (and the Tailscale network, if active) for the dashboard and saves the
+address automatically; when the PC's IP changes, a connection error triggers a
+fresh scan. Use **Find server** in the menu to scan manually or **Address** to
+enter it by hand (e.g. `http://192.168.1.50:8089` or a Tailscale address such as
+`http://100.64.0.10:8089`). Keep the dashboard running and use the same Wi-Fi or
+Tailscale.
 
 Screens from the phone layout (390×844):
 
@@ -190,8 +191,17 @@ of a newly sent message.
 - By default the dashboard listens on **127.0.0.1 only**.
 - Start with `--lan` (or set `DASHBOARD_HOST=0.0.0.0`) to allow phone/LAN
   access. The dashboard has **no authentication**; anyone who can reach the
-  port can control it. Only use this on a trusted private network, and use the
-  included firewall script if you need to open the port.
+  port can control it. Only use this on a trusted private network (or
+  Tailscale), and use the included firewall script if you need to open the port
+  (it allows the local network plus Tailscale `100.64.0.0/10` only).
+- **Remote access over the internet (free):** install
+  [Tailscale](https://tailscale.com/download) on the server/PC and on the phone,
+  and sign in with the same account. The dashboard detects the Tailscale IP
+  automatically and shows a **Remote via Tailscale** address + QR in the phone
+  dialog. On launch or on a connection error the APK scans both the local Wi-Fi
+  and the Tailscale network and finds the server by itself. No port forwarding
+  or paid plan is needed (Tailscale Personal is free). Never expose the panel
+  directly to the public internet.
 - No telemetry, analytics, or external requests. The only network traffic is to
   the local OpenCode server.
 - Credentials are read from your local OpenCode config; nothing is hard-coded.
@@ -204,6 +214,7 @@ of a newly sent message.
 | --- | --- | --- |
 | `--lan` | off | Listen on all interfaces for phone/LAN access |
 | `DASHBOARD_HOST` | `127.0.0.1` | Override the bind address |
+| `DASHBOARD_PUBLIC_URL` | empty | Custom address shown in the phone QR/URL (e.g. `https://panel.example.com`) |
 | `OPENCODE_CLI` | auto | Path to the OpenCode CLI executable |
 
 The port is `8089`.

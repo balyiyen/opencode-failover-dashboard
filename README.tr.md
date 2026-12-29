@@ -116,7 +116,8 @@ Failover sürerken elle başka bir model seçerseniz panel bu seçimi korur ve o
 ## 🔒 Ağ erişimi ve güvenlik
 
 - Panel varsayılan olarak yalnızca **127.0.0.1** dinler.
-- Telefon/LAN erişimi için `--lan` (veya `DASHBOARD_HOST=0.0.0.0`) ile başlatın. Panelin **kimlik doğrulaması yoktur**; porta ulaşabilen herkes kontrol edebilir. Yalnızca güvendiğiniz özel ağda kullanın; gerekirse port açmak için depodaki firewall betiğini kullanın.
+- Telefon/LAN erişimi için `--lan` (veya `DASHBOARD_HOST=0.0.0.0`) ile başlatın. Panelin **kimlik doğrulaması yoktur**; porta ulaşabilen herkes kontrol edebilir. Yalnızca güvendiğiniz özel ağda veya Tailscale gibi şifreli bir özel ağda kullanın; gerekirse port açmak için depodaki firewall betiğini kullanın (yerel ağ + yalnızca Tailscale `100.64.0.0/10`).
+- **Uzaktan erişim (internet, ücretsiz):** Sunucuya/PC'ye ve telefona [Tailscale](https://tailscale.com/download) kurup aynı hesapla giriş yapın. Dashboard, Tailscale IP'sini otomatik algılar; telefon modalinde **Tailscale ile uzaktan** adresi ve QR'ı görünür. APK ilk açılışta veya bağlantı hatasında aynı Wi-Fi'ye ek olarak Tailscale ağını da tarayıp sunucuyu kendisi bulur. Port yönlendirme veya ücretli plan gerekmez (Tailscale Personal ücretsiz plan). Panel'i doğrudan internete açmayın.
 - Telemetri, analitik veya dış istek yoktur. Tek ağ trafiği yerel OpenCode sunucusunadır.
 - Kimlik bilgileri yerel OpenCode ayarlarından okunur; hiçbir şey koda gömülü değildir.
 - Yerel durum dosyası sohbet ID'leri ve oturum bilgisi içerir. `.gitignore` içinde listelidir ve kesinlikle commit edilmemelidir.
@@ -127,6 +128,7 @@ Failover sürerken elle başka bir model seçerseniz panel bu seçimi korur ve o
 | --- | --- | --- |
 | `--lan` | kapalı | Tüm arayüzleri dinle (telefon/LAN erişimi) |
 | `DASHBOARD_HOST` | `127.0.0.1` | Dinleme adresini ez |
+| `DASHBOARD_PUBLIC_URL` | boş | Telefon QR/adresinde gösterilecek özel adres (örn. `https://panel.alanadi.com`) |
 | `OPENCODE_CLI` | otomatik | OpenCode CLI çalıştırılabilir dosyasının yolu |
 
 Port: `8089`.

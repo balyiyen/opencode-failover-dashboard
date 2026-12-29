@@ -102,10 +102,16 @@ public class MainActivity extends Activity {
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request != null && request.isForMainFrame()) {
                     String host = request.getUrl() != null ? request.getUrl().getHost() : "";
-                    // Adres degismis olabilir (DHCP): ayni agda paneli otomatik ara.
+                    String failed = request.getUrl() != null ? request.getUrl().toString() : "";
                     if (host != null && !host.isEmpty() && !host.equals(lastAutoFailedHost)) {
                         lastAutoFailedHost = host;
-                        discoverServer(true);
+                        if (isLocalOrTailscaleHost(host)) {
+                            // Yerel adres degismis olabilir (DHCP): ayni agda paneli otomatik ara.
+                            discoverServer(true);
+                        } else {
+                            // Uzak sunucu (domain / public IP): yerel tarama yapma, bilgi ver.
+                            showRemoteError(failed);
+                        }
                     }
                 }
             }
@@ -308,6 +314,56 @@ public class MainActivity extends Activity {
         }
     }
 
+    private boolean isLocalOrTailscaleHost(String host) {
+        if (host == null || host.isEmpty() || host.endsWith(".local")) {
+            return true;
+        }
+        String[] p = host.split("\\.");
+        if (p.length != 4) {
+            return false;
+        }
+        try {
+            int a = Integer.parseInt(p[0]);
+            int b = Integer.parseInt(p[1]);
+            if (a == 10 || (a == 192 && b == 168) || (a == 172 && b >= 16 && b <= 31)) {
+                return true;
+            }
+            return a == 100 && b >= 64 && b <= 127;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private boolean isPrivateV4(InetAddress a) {
+        if (!(a instanceof Inet4Address)) {
+            return false;
+        }
+        if (a.isSiteLocalAddress()) {
+            return true;
+        }
+        byte[] b = a.getAddress();
+        int first = b[0] & 0xff;
+        int second = b[1] & 0xff;
+        return first == 100 && second >= 64 && second <= 127;
+    }
+
+    private void showRemoteError(final String failedUrl) {
+        if (isFinishing() || discovering) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Sunucuya ulaşılamadı")
+                .setMessage("Adres: " + failedUrl + "\n\nSunucuda panel açık ve internet bağlantısı var mı? "
+                        + "Uzak sunucu için adresi kontrol et.")
+                .setPositiveButton("Tekrar dene", (d, w) -> {
+                    lastAutoFailedHost = "";
+                    web.loadUrl(failedUrl);
+                })
+                .setNeutralButton("Adresi değiştir", (d, w) -> askUrl(failedUrl, false))
+                .setNegativeButton("Kapat", null)
+                .show();
+    }
+
     private void discoverServer(final boolean auto) {
         if (discovering) {
             return;
@@ -318,7 +374,7 @@ public class MainActivity extends Activity {
                     "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                             + "<body style='font-family:sans-serif;padding:28px;color:#333'>"
                             + "<h2 style='font-size:20px'>Sunucu aranıyor…</h2>"
-                            + "<p style='color:#666'>PC'deki OpenCode paneli aynı ağda aranıyor. Birkaç saniye sürebilir.</p>"
+                            + "<p style='color:#666'>OpenCode paneli aynı Wi-Fi ağında veya Tailscale üzerinde aranıyor. Birkaç saniye sürebilir.</p>"
                             + "</body></html>", "text/html", "utf-8", null);
         }
         new Thread(() -> {
@@ -339,11 +395,11 @@ public class MainActivity extends Activity {
                         "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
                                 + "<body style='font-family:sans-serif;padding:28px;color:#333'>"
                                 + "<h2 style='font-size:20px'>Sunucu bulunamadı</h2>"
-                                + "<p style='color:#666'>PC'de dashboard açık ve telefonla aynı Wi-Fi'de olmalı.</p>"
+                                + "<p style='color:#666'>Sunucuda dashboard açık olmalı; telefon aynı Wi-Fi'de ya da Tailscale VPN açık olmalı.</p>"
                                 + "</body></html>", "text/html", "utf-8", null);
                 new AlertDialog.Builder(this)
                         .setTitle("Sunucu bulunamadı")
-                        .setMessage("PC'de dashboard açık ve telefonla aynı Wi-Fi'de olmalı. Adresi elle girebilirsin.")
+                        .setMessage("Sunucuda dashboard açık olmalı; telefon aynı Wi-Fi'de ya da Tailscale VPN açık olmalı. Adresi elle girebilirsin.")
                         .setPositiveButton("Elle gir", (d, w) -> askUrl(prefs.getString(KEY_URL, ""), false))
                         .setNegativeButton("Tekrar dene", (d, w) -> discoverServer(true))
                         .setCancelable(false)
@@ -371,7 +427,7 @@ public class MainActivity extends Activity {
                 Enumeration<InetAddress> addrs = ni.getInetAddresses();
                 while (addrs.hasMoreElements()) {
                     InetAddress a = addrs.nextElement();
-                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                    if (isPrivateV4(a)) {
                         String ip = a.getHostAddress();
                         int cut = ip.lastIndexOf('.');
                         if (cut <= 0) {
@@ -392,13 +448,13 @@ public class MainActivity extends Activity {
         if (hosts.isEmpty()) {
             return null;
         }
-        ExecutorService pool = Executors.newFixedThreadPool(48);
+        ExecutorService pool = Executors.newFixedThreadPool(64);
         CompletionService<String> done = new ExecutorCompletionService<>(pool);
         for (final String h : hosts) {
             done.submit(() -> probeServer(h) ? ("http://" + h + ":" + PANEL_PORT) : null);
         }
         String found = null;
-        long deadline = System.currentTimeMillis() + 7000;
+        long deadline = System.currentTimeMillis() + 8000;
         try {
             for (int i = 0; i < hosts.size(); i++) {
                 long left = deadline - System.currentTimeMillis();
@@ -467,7 +523,7 @@ public class MainActivity extends Activity {
         input.setText(current);
         new AlertDialog.Builder(this)
                 .setTitle(first ? "OpenCode panel adresi" : "Adresi degistir")
-                .setMessage("PC'de dashboard acik ve ayni Wi-Fi'de olmali. Ornek: http://192.168.1.50:8089")
+                .setMessage("Ayni Wi-Fi'de otomatik bulunur. Uzaktan icin Tailscale adresi (orn. http://100.64.0.10:8089) veya alan adi girin.")
                 .setView(input)
                 .setCancelable(!first)
                 .setPositiveButton("Baglan", (dialog, which) -> {

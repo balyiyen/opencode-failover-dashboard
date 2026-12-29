@@ -127,7 +127,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.7.0"
+APP_VERSION = "1.7.1"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -398,7 +398,38 @@ def lan_ip():
             return "127.0.0.1"
 
 
+def local_ipv4_list():
+    """Bu makinedeki IPv4 adresleri (LAN + Tailscale vb.)."""
+    out = []
+    try:
+        for item in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = item[4][0]
+            if ip and ip not in out and not ip.startswith("127."):
+                out.append(ip)
+    except Exception:
+        pass
+    return out
+
+
+def is_tailscale_ip(ip):
+    try:
+        parts = str(ip).split(".")
+        return len(parts) == 4 and parts[0] == "100" and 64 <= int(parts[1]) <= 127
+    except Exception:
+        return False
+
+
+def tailscale_url():
+    for ip in local_ipv4_list():
+        if is_tailscale_ip(ip):
+            return f"http://{ip}:{PORT}"
+    return ""
+
+
 def lan_url():
+    pub = os.environ.get("DASHBOARD_PUBLIC_URL", "").strip()
+    if pub:
+        return pub
     return f"http://{lan_ip()}:{PORT}"
 
 
@@ -3250,7 +3281,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.wfile.write(data)
             return
         if route == "/qr.png":
-            data = qr_png(lan_url())
+            target = lan_url()
+            if qs.get("u", [""])[0] == "ts" and tailscale_url():
+                target = tailscale_url()
+            data = qr_png(target)
             if not data:
                 return self.send_error(404)
             self.send_response(200)

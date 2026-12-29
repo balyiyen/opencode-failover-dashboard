@@ -979,9 +979,6 @@ function renderUpdate(d){
   _updApkUrl=d.apk_url||'';
   if(!d.ok){setUpdMsg(T.update_error.replace('{err}',d.error||''));return;}
   _updPhoneVer=androidAppVersion();
-  var prow=updEl('updPhoneRow'),pcur=updEl('updPhoneCurrent');
-  if(prow)prow.style.display=_updPhoneVer?'':'none';
-  if(pcur&&_updPhoneVer)pcur.textContent='v'+_updPhoneVer;
   var pcUpd=!!(d.has_update&&d.is_exe);
   var phoneUpd=false;
   if(mobile&&d.apk_url){
@@ -1804,7 +1801,6 @@ def render(od, lang="tr"):
         <h2 id="updateModalTitle" class="h3 mb-1">{tr(lang, "update_title")}</h2>
         <div class="oc-update-row"><span>{tr(lang, "update_current")}</span><b id="updCurrent">v{APP_VERSION}</b></div>
         <div class="oc-update-row"><span>{tr(lang, "update_latest_v")}</span><b id="updLatest">—</b></div>
-        <div class="oc-update-row" id="updPhoneRow" style="display:none"><span>{tr(lang, "update_phone_current")}</span><b id="updPhoneCurrent">—</b></div>
         <div class="form-check form-switch mt-3 mb-0">
           <input class="form-check-input" type="checkbox" id="updAuto" checked onchange="setAutoUpdate(this.checked)">
           <label class="form-check-label small" for="updAuto">{tr(lang, "update_auto_label")}</label>

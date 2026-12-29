@@ -58,6 +58,8 @@ I18N = {
         "phone_title": "Telefondan aç",
         "phone_hint": "QR kodu telefonunuzla okutun veya adresi tarayıcıya yazın. Tarayıcı menüsünden 'Ana ekrana ekle' ile uygulama gibi açabilirsiniz.",
         "phone_tailscale": "Tailscale ile uzaktan",
+        "phone_tunnel": "İnternetten bağlan (OpenTunnel, kurulum gerekmez)",
+        "phone_tunnel_connecting": "İnternet tüneli bağlanıyor…",
         "copy": "Adresi kopyala",
         "copied": "Kopyalandı",
         "timeline_empty": "Henüz otomatik geçiş kaydı yok. Bir model hata verdiğinde failover geçmişi burada listelenir.",
@@ -265,6 +267,8 @@ I18N = {
         "phone_title": "Open on phone",
         "phone_hint": "Scan the QR code with your phone or enter the address in your browser. Use 'Add to Home screen' to open it like an app.",
         "phone_tailscale": "Remote via Tailscale",
+        "phone_tunnel": "Connect from the internet (OpenTunnel, no setup)",
+        "phone_tunnel_connecting": "Connecting internet tunnel…",
         "copy": "Copy address",
         "copied": "Copied",
         "timeline_empty": "No automatic switches recorded yet. Failover events will appear here when triggered.",
@@ -661,7 +665,26 @@ function showToast(text,sticky){
   window._toastTimer=setTimeout(()=>el.classList.remove('show'),sticky?120000:7000);
 }
 (function restoreToast(){let text='';try{text=sessionStorage.getItem('ocd_toast')||'';sessionStorage.removeItem('ocd_toast');}catch(e){}if(text)setTimeout(()=>showToast(text),400);})();
-function openPhone(trigger){_phoneTrigger=trigger||document.activeElement;const m=document.getElementById('phoneModal');if(m){m.classList.add('show');const b=m.querySelector('button');if(b)b.focus();}}
+function openPhone(trigger){_phoneTrigger=trigger||document.activeElement;const m=document.getElementById('phoneModal');if(m){m.classList.add('show');const b=m.querySelector('button');if(b)b.focus();loadTunnelInfo();}}
+function loadTunnelInfo(){
+  const box=document.getElementById('phoneTunnelBox'),st=document.getElementById('phoneTunnelState'),img=document.getElementById('phoneTunnelQr'),code=document.getElementById('phoneTunnelUrl');
+  if(!box)return;
+  if(!st.dataset.done)st.textContent=T.phone_tunnel_connecting;
+  fetch('/api/tunnel').then(r=>r.json()).then(d=>{
+    if(d&&d.connected&&d.auth_url){
+      st.textContent='';st.style.display='none';
+      img.src='/qr.png?u=tunnel&t='+Date.now();img.style.display='';
+      code.textContent=d.auth_url;code.style.display='';
+      box.querySelector('.oc-tunnel-copy').style.display='';
+      st.dataset.done='1';
+    }else{
+      st.style.display='';st.textContent=T.phone_tunnel_connecting;
+      img.style.display='none';code.style.display='none';
+      box.querySelector('.oc-tunnel-copy').style.display='none';
+      if(!openPhone._t)openPhone._t=setTimeout(()=>{openPhone._t=null;if(document.getElementById('phoneModal')?.classList.contains('show'))loadTunnelInfo();},3000);
+    }
+  }).catch(()=>{});
+}
 function closePhone(){const m=document.getElementById('phoneModal');if(m)m.classList.remove('show');if(_phoneTrigger&&_phoneTrigger.focus)_phoneTrigger.focus();}
 document.addEventListener('keydown',e=>{
   if(e.key==='Escape'){
@@ -1817,6 +1840,13 @@ def render(od, lang="tr"):
           <code id="phoneTailscaleUrl">{esc(od.tailscale_url())}</code>
           <div class="mt-2"><button class="btn btn-outline-secondary btn-sm" data-target="phoneTailscaleUrl" onclick="copyPhoneUrl(this)">{tr(lang, "copy")}</button></div>
         </div>''' if od.tailscale_url() and od.tailscale_url() != lan_url() else ''}
+        <div id="phoneTunnelBox" class="mt-3 pt-3 border-top">
+          <div class="small text-secondary mb-2">{tr(lang, "phone_tunnel")}</div>
+          <div id="phoneTunnelState" class="small text-secondary mb-2">{tr(lang, "phone_tunnel_connecting")}</div>
+          <img id="phoneTunnelQr" src="/qr.png?u=tunnel" width="170" height="170" alt="QR" style="display:none">
+          <code id="phoneTunnelUrl" style="display:none"></code>
+          <div class="mt-2 oc-tunnel-copy" style="display:none"><button class="btn btn-outline-secondary btn-sm" data-target="phoneTunnelUrl" onclick="copyPhoneUrl(this)">{tr(lang, "copy")}</button></div>
+        </div>
       </div>
     </div>
     <div id="toast" role="status" aria-live="polite"><span id="toastText"></span><button onclick="closeToast()" aria-label="{esc(tr(lang, 'close'))}">✕</button></div>

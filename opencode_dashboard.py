@@ -5,6 +5,7 @@ import json
 import sys
 import time
 import base64
+import hmac
 import socket
 import sqlite3
 import threading
@@ -127,7 +128,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.7.1"
+APP_VERSION = "1.7.2"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -431,6 +432,66 @@ def lan_url():
     if pub:
         return pub
     return f"http://{lan_ip()}:{PORT}"
+
+
+TUNNEL_CONFIG_FILE = os.path.join(DATA_DIR, "tunnel.json")
+_TUNNEL_HEADER_PREFIX = b"OCDTUNNEL 1 "
+_tunnel_state = {"bridge": None, "url": "", "auth_url": "", "connected": False, "error": ""}
+_tunnel_lock = threading.Lock()
+
+
+def _tunnel_log(msg):
+    try:
+        os.makedirs(DATA_DIR, exist_ok=True)
+        path = os.path.join(DATA_DIR, "tunnel.log")
+        if os.path.exists(path) and os.path.getsize(path) > 200 * 1024:
+            return
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (datetime.now().strftime("%Y-%m-%d %H:%M:%S"), msg))
+    except Exception:
+        pass
+
+
+def _tunnel_on_state(**kw):
+    with _tunnel_lock:
+        _tunnel_state.update(kw)
+
+
+def start_tunnel_bridge():
+    """Dashboard'u OpenTunnel uzerinden HTTPS ile yayinlar (DASHBOARD_TUNNEL=0 ile kapatilir)."""
+    flag = os.environ.get("DASHBOARD_TUNNEL", "").strip().lower()
+    if flag in ("0", "false", "off", "no"):
+        return None
+    with _tunnel_lock:
+        if _tunnel_state.get("bridge") is not None:
+            return _tunnel_state["bridge"]
+    try:
+        from opentunnel_bridge import OpenTunnelBridge
+        os.makedirs(DATA_DIR, exist_ok=True)
+        bridge = OpenTunnelBridge(PORT, TUNNEL_CONFIG_FILE, log=_tunnel_log, on_state=_tunnel_on_state)
+        with _tunnel_lock:
+            _tunnel_state["bridge"] = bridge
+        bridge.start()
+        return bridge
+    except Exception as e:
+        _tunnel_log("opentunnel baslatilamadi: " + repr(e))
+        return None
+
+
+def tunnel_url():
+    with _tunnel_lock:
+        return _tunnel_state.get("url", "") if _tunnel_state.get("connected") else ""
+
+
+def tunnel_auth_url():
+    with _tunnel_lock:
+        return _tunnel_state.get("auth_url", "") if _tunnel_state.get("connected") else ""
+
+
+def tunnel_token():
+    with _tunnel_lock:
+        b = _tunnel_state.get("bridge")
+    return b.token if b is not None else ""
 
 
 def qr_png(url):
@@ -3076,6 +3137,90 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass
 
+    def setup(self):
+        # OpenTunnel istemcisi tunelden gelen baglantinin ilk satirina
+        # `OCDTUNNEL 1 <token>` ekler; bu sayede tunel trafigini ayirt edip
+        # token dogrulamasi yapabiliriz. Yerel/LAN baglantilari etkilenmez.
+        self._via_tunnel = False
+        self._bridge_ok = False
+        raw = self.request
+        try:
+            raw.settimeout(0.25)
+            try:
+                peek = raw.recv(len(_TUNNEL_HEADER_PREFIX), socket.MSG_PEEK)
+            except (socket.timeout, OSError):
+                peek = b""
+            if peek == _TUNNEL_HEADER_PREFIX:
+                line = b""
+                while len(line) < 512 and not line.endswith(b"\n"):
+                    ch = raw.recv(1)
+                    if not ch:
+                        break
+                    line += ch
+                got = line[len(_TUNNEL_HEADER_PREFIX):].decode("ascii", "replace").strip()
+                expected = tunnel_token()
+                self._via_tunnel = True
+                self._bridge_ok = bool(expected) and hmac.compare_digest(got, expected)
+        except Exception:
+            pass
+        finally:
+            try:
+                raw.settimeout(None)
+            except Exception:
+                pass
+        super().setup()
+
+    def _tunnel_deny(self):
+        body = (
+            "<!doctype html><meta charset='utf-8'><title>Erisim reddedildi</title>"
+            "<body style='font-family:sans-serif;padding:28px;color:#333'>"
+            "<h2 style='font-size:20px'>Erisim icin gecerli baglanti adresi gerekli</h2>"
+            "<p style='color:#666'>Panelin telefon modalindeki QR kodu okutun veya baglanti adresini kopyalayin.</p>"
+            "</body>"
+        ).encode("utf-8")
+        self.send_response(403)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _tunnel_allowed(self):
+        if not getattr(self, "_via_tunnel", False):
+            return True
+        if not getattr(self, "_bridge_ok", False):
+            self._tunnel_deny()
+            return False
+        token = tunnel_token()
+        if not token:
+            self._tunnel_deny()
+            return False
+        parsed = urllib.parse.urlparse(self.path)
+        qs = urllib.parse.parse_qs(parsed.query, keep_blank_values=True)
+        supplied = str((qs.get("k") or [""])[0])
+        if supplied and hmac.compare_digest(supplied, token):
+            if parsed.path.startswith("/api/"):
+                return True
+            clean_qs = urllib.parse.urlencode(
+                [(k, v) for k, vals in qs.items() if k != "k" for v in vals], doseq=True
+            )
+            loc = parsed.path + (("?" + clean_qs) if clean_qs else "")
+            self.send_response(302)
+            self.send_header(
+                "Set-Cookie",
+                "ocd_tunnel=%s; Path=/; Max-Age=31536000; HttpOnly; Secure; SameSite=Lax" % token,
+            )
+            self.send_header("Location", loc)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return False
+        cookie = self.headers.get("Cookie", "") or ""
+        for part in cookie.split(";"):
+            name, sep, value = part.strip().partition("=")
+            if name == "ocd_tunnel" and sep and hmac.compare_digest(value.strip(), token):
+                return True
+        self._tunnel_deny()
+        return False
+
     def _json(self, obj, status=200):
         data = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
@@ -3086,6 +3231,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_POST(self):
         global finish_signal
+        if not self._tunnel_allowed():
+            return
         try:
             length = int(self.headers.get("Content-Length", 0))
             body = json.loads(self.rfile.read(length) or b"{}")
@@ -3250,6 +3397,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def do_GET(self):
         global finish_signal
+        if not self._tunnel_allowed():
+            return
         parsed = urllib.parse.urlparse(self.path)
         route = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -3284,6 +3433,10 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             target = lan_url()
             if qs.get("u", [""])[0] == "ts" and tailscale_url():
                 target = tailscale_url()
+            elif qs.get("u", [""])[0] == "tunnel":
+                target = tunnel_auth_url()
+                if not target:
+                    return self.send_error(404)
             data = qr_png(target)
             if not data:
                 return self.send_error(404)
@@ -3302,6 +3455,15 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                 "version": APP_VERSION,
                 "exe": bool(getattr(sys, "frozen", False)),
             })
+        if route == "/api/tunnel":
+            with _tunnel_lock:
+                return self._json({
+                    "ok": True,
+                    "connected": bool(_tunnel_state.get("connected")),
+                    "url": _tunnel_state.get("url", "") if _tunnel_state.get("connected") else "",
+                    "auth_url": _tunnel_state.get("auth_url", "") if _tunnel_state.get("connected") else "",
+                    "error": _tunnel_state.get("error", ""),
+                })
         if route == "/api/modelorder":
             with state_lock:
                 return self._json({"ok": True, "order": list(state.get("model_order", [])),
@@ -3407,6 +3569,7 @@ def main(open_browser=None, block=True):
         threading.Thread(target=watcher_loop, daemon=True).start()
         threading.Thread(target=auto_update_loop, daemon=True).start()
         httpd = Server((HOST, PORT), Handler)
+        start_tunnel_bridge()
         if block:
             with httpd:
                 try:

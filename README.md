@@ -194,14 +194,23 @@ of a newly sent message.
   port can control it. Only use this on a trusted private network (or
   Tailscale), and use the included firewall script if you need to open the port
   (it allows the local network plus Tailscale `100.64.0.0/10` only).
-- **Remote access over the internet (free):** install
+- **Remote access — OpenTunnel (no setup):** when the EXE starts, the dashboard
+  publishes itself over HTTPS through [OpenTunnel](https://opentunnel.xyz) (the
+  same tunnel used by the official OpenCode mobile app). If OpenCode mobile is
+  already set up on the server, its tunnel identity is shared; otherwise one is
+  created automatically on first launch. The **Connect from the internet**
+  section in the phone dialog shows a QR/address with a random route name plus an
+  auto-generated access token (`?k=...`); tunnel requests without the token get
+  HTTP 403. Save the address/QR once in the phone app. Disable with
+  `DASHBOARD_TUNNEL=0`.
+- **Remote access — Tailscale (fallback):** install
   [Tailscale](https://tailscale.com/download) on the server/PC and on the phone,
   and sign in with the same account. The dashboard detects the Tailscale IP
   automatically and shows a **Remote via Tailscale** address + QR in the phone
   dialog. On launch or on a connection error the APK scans both the local Wi-Fi
   and the Tailscale network and finds the server by itself. No port forwarding
   or paid plan is needed (Tailscale Personal is free). Never expose the panel
-  directly to the public internet.
+  directly to the public internet without authentication.
 - No telemetry, analytics, or external requests. The only network traffic is to
   the local OpenCode server.
 - Credentials are read from your local OpenCode config; nothing is hard-coded.

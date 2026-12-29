@@ -117,7 +117,8 @@ Failover sürerken elle başka bir model seçerseniz panel bu seçimi korur ve o
 
 - Panel varsayılan olarak yalnızca **127.0.0.1** dinler.
 - Telefon/LAN erişimi için `--lan` (veya `DASHBOARD_HOST=0.0.0.0`) ile başlatın. Panelin **kimlik doğrulaması yoktur**; porta ulaşabilen herkes kontrol edebilir. Yalnızca güvendiğiniz özel ağda veya Tailscale gibi şifreli bir özel ağda kullanın; gerekirse port açmak için depodaki firewall betiğini kullanın (yerel ağ + yalnızca Tailscale `100.64.0.0/10`).
-- **Uzaktan erişim (internet, ücretsiz):** Sunucuya/PC'ye ve telefona [Tailscale](https://tailscale.com/download) kurup aynı hesapla giriş yapın. Dashboard, Tailscale IP'sini otomatik algılar; telefon modalinde **Tailscale ile uzaktan** adresi ve QR'ı görünür. APK ilk açılışta veya bağlantı hatasında aynı Wi-Fi'ye ek olarak Tailscale ağını da tarayıp sunucuyu kendisi bulur. Port yönlendirme veya ücretli plan gerekmez (Tailscale Personal ücretsiz plan). Panel'i doğrudan internete açmayın.
+- **Uzaktan erişim — OpenTunnel (kurulum gerekmez):** EXE başlatıldığında panel kendini [OpenTunnel](https://opentunnel.xyz) üzerinden HTTPS ile yayınlar (resmi OpenCode mobil uygulamasının da kullandığı tünel). Sunucuda OpenCode mobil kullanılıyorsa mevcut tünel kimliği paylaşılır; yoksa ilk açılışta otomatik oluşturulur. Telefon modalindeki **İnternetten bağlan** bölümündeki QR/adres, rastgele rota adına ek olarak otomatik üretilen bir erişim token'ı (`?k=...`) içerir; token'sız tünel istekleri 403 ile reddedilir. Adres/QR bir kez telefon uygulamasına kaydedilir. `DASHBOARD_TUNNEL=0` ile kapatılabilir.
+- **Uzaktan erişim — Tailscale (yedek):** Sunucuya/PC'ye ve telefona [Tailscale](https://tailscale.com/download) kurup aynı hesapla giriş yapın. Dashboard, Tailscale IP'sini otomatik algılar; telefon modalinde **Tailscale ile uzaktan** adresi ve QR'ı görünür. APK ilk açılışta veya bağlantı hatasında aynı Wi-Fi'ye ek olarak Tailscale ağını da tarayıp sunucuyu kendisi bulur. Port yönlendirme veya ücretli plan gerekmez (Tailscale Personal ücretsiz plan). Panel'i doğrudan internete açmayın.
 - Telemetri, analitik veya dış istek yoktur. Tek ağ trafiği yerel OpenCode sunucusunadır.
 - Kimlik bilgileri yerel OpenCode ayarlarından okunur; hiçbir şey koda gömülü değildir.
 - Yerel durum dosyası sohbet ID'leri ve oturum bilgisi içerir. `.gitignore` içinde listelidir ve kesinlikle commit edilmemelidir.
@@ -129,6 +130,7 @@ Failover sürerken elle başka bir model seçerseniz panel bu seçimi korur ve o
 | `--lan` | kapalı | Tüm arayüzleri dinle (telefon/LAN erişimi) |
 | `DASHBOARD_HOST` | `127.0.0.1` | Dinleme adresini ez |
 | `DASHBOARD_PUBLIC_URL` | boş | Telefon QR/adresinde gösterilecek özel adres (örn. `https://panel.alanadi.com`) |
+| `DASHBOARD_TUNNEL` | açık | `0`/`false`/`off` ise OpenTunnel yayını başlatılmaz |
 | `OPENCODE_CLI` | otomatik | OpenCode CLI çalıştırılabilir dosyasının yolu |
 
 Port: `8089`.

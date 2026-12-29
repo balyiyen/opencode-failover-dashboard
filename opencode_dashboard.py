@@ -127,7 +127,7 @@ MODEL_SCORE_NOTE = ("Puanlar yerlesik tahmini kodlama kalitesidir; isterseniz oz
 # Arayuz dilleri (TR varsayilan). Yeni metin eklerken iki dile de yaz.
 # --------------------------------------------------------------------------
 TELEGRAM_URL = "https://t.me/yeb_dbm"
-APP_VERSION = "1.6.9"
+APP_VERSION = "1.7.0"
 GITHUB_REPO = "balyiyen/opencode-failover-dashboard"
 # Guncelleme indirmesinin gecerli sayilmasi icin asgari boyut (bozuk/hata sayfasi korumasi).
 MIN_UPDATE_BYTES = 5 * 1024 * 1024
@@ -3264,6 +3264,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             # Yeni EXE acilirken hangi surumun calistigini sorgular (devralma icin).
             return self._json({
                 "ok": True,
+                "app": "opencode-dashboard",
                 "version": APP_VERSION,
                 "exe": bool(getattr(sys, "frozen", False)),
             })

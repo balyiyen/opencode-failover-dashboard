@@ -74,7 +74,7 @@ Kaynak koddan yeniden derlemek isterseniz: `python -m PyInstaller "OpenCode Dash
 
 ### 📲 Telefon (APK)
 
-[Son sürüm APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını telefona indirip açın; "Bilinmeyen kaynaklardan yükleme" izni verip kurun. İlk açılışta PC'nin adresi sorulur (paneldeki 📲 düğmesinden QR ile de öğrenebilirsiniz); örn. `http://192.168.1.130:8089`. Adres menüden değiştirilebilir. PC'de dashboard'un açık ve aynı Wi-Fi'de olduğundan emin olun.
+[Son sürüm APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) dosyasını telefona indirip açın; "Bilinmeyen kaynaklardan yükleme" izni verip kurun. İlk açılışta telefon aynı ağdaki PC panelini otomatik arar ve adresi kendisi kaydeder; PC'nin IP'si değişince de bağlantı hatasında yeniden tarayıp bulur. Menüdeki **Sunucuyu bul** ile elle de taratabilir, **Adres** ile adresi elle girebilirsiniz (örn. `http://192.168.1.50:8089`). PC'de dashboard'un açık ve aynı Wi-Fi'de olduğundan emin olun.
 
 Telefon düzeninden görseller (390×844):
 

@@ -124,10 +124,12 @@ To rebuild from source: `python -m PyInstaller "OpenCode Dashboard.spec"` (the s
 ### 📲 Phone (APK)
 
 Download the [latest APK](https://github.com/balyiyen/opencode-failover-dashboard/releases/latest) to your phone, open it, allow installation
-from unknown sources, and install. On first launch it asks for the PC address
-(also available from the 📲 button/QR in the dashboard), e.g.
-`http://192.168.1.130:8089`; the menu can change it later. Keep the dashboard
-running on the PC and use the same Wi-Fi.
+from unknown sources, and install. On first launch the app scans the local
+network for the PC dashboard and saves the address automatically; when the PC's
+IP changes, a connection error triggers a fresh scan. Use **Find server** in the
+menu to scan manually or **Address** to enter it by hand (e.g.
+`http://192.168.1.50:8089`). Keep the dashboard running on the PC and use the
+same Wi-Fi.
 
 Screens from the phone layout (390×844):
 

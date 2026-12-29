@@ -16,30 +16,49 @@ import android.view.MenuItem;
 import android.view.View;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.NetworkInterface;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Enumeration;
+import java.util.List;
+import java.util.concurrent.CompletionService;
+import java.util.concurrent.ExecutorCompletionService;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** PC'de calisan OpenCode panelini telefonunda tam ekran acan minimal WebView uygulamasi. */
 public class MainActivity extends Activity {
     private static final String PREFS = "ocd";
     private static final String KEY_URL = "url";
     private static final String DEFAULT_URL = "http://192.168.1.130:8089";
+    private static final int PANEL_PORT = 8089;
 
     private WebView web;
     private SharedPreferences prefs;
     private File pendingApk;
     private boolean apkBusy;
+    private boolean discovering;
+    private String lastAutoFailedHost = "";
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -78,12 +97,24 @@ public class MainActivity extends Activity {
                 openExternal(u);
                 return true;
             }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request != null && request.isForMainFrame()) {
+                    String host = request.getUrl() != null ? request.getUrl().getHost() : "";
+                    // Adres degismis olabilir (DHCP): ayni agda paneli otomatik ara.
+                    if (host != null && !host.isEmpty() && !host.equals(lastAutoFailedHost)) {
+                        lastAutoFailedHost = host;
+                        discoverServer(true);
+                    }
+                }
+            }
         });
         web.addJavascriptInterface(new Bridge(), "Android");
 
         String url = prefs.getString(KEY_URL, "");
         if (url.isEmpty()) {
-            askUrl(DEFAULT_URL, true);
+            discoverServer(true);
         } else {
             web.loadUrl(url);
         }
@@ -277,13 +308,166 @@ public class MainActivity extends Activity {
         }
     }
 
+    private void discoverServer(final boolean auto) {
+        if (discovering) {
+            return;
+        }
+        discovering = true;
+        if (auto) {
+            web.loadDataWithBaseURL(null,
+                    "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                            + "<body style='font-family:sans-serif;padding:28px;color:#333'>"
+                            + "<h2 style='font-size:20px'>Sunucu aranıyor…</h2>"
+                            + "<p style='color:#666'>PC'deki OpenCode paneli aynı ağda aranıyor. Birkaç saniye sürebilir.</p>"
+                            + "</body></html>", "text/html", "utf-8", null);
+        }
+        new Thread(() -> {
+            String found = findServerOnLan();
+            runOnUiThread(() -> {
+                discovering = false;
+                if (found != null) {
+                    prefs.edit().putString(KEY_URL, found).apply();
+                    lastAutoFailedHost = "";
+                    web.loadUrl(found);
+                    return;
+                }
+                if (!auto) {
+                    Toast.makeText(this, "Sunucu bulunamadı", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                web.loadDataWithBaseURL(null,
+                        "<html><head><meta name='viewport' content='width=device-width,initial-scale=1'></head>"
+                                + "<body style='font-family:sans-serif;padding:28px;color:#333'>"
+                                + "<h2 style='font-size:20px'>Sunucu bulunamadı</h2>"
+                                + "<p style='color:#666'>PC'de dashboard açık ve telefonla aynı Wi-Fi'de olmalı.</p>"
+                                + "</body></html>", "text/html", "utf-8", null);
+                new AlertDialog.Builder(this)
+                        .setTitle("Sunucu bulunamadı")
+                        .setMessage("PC'de dashboard açık ve telefonla aynı Wi-Fi'de olmalı. Adresi elle girebilirsin.")
+                        .setPositiveButton("Elle gir", (d, w) -> askUrl(prefs.getString(KEY_URL, ""), false))
+                        .setNegativeButton("Tekrar dene", (d, w) -> discoverServer(true))
+                        .setCancelable(false)
+                        .show();
+            });
+        }).start();
+    }
+
+    private String findServerOnLan() {
+        List<String> hosts = new ArrayList<>();
+        try {
+            String saved = Uri.parse(prefs.getString(KEY_URL, "")).getHost();
+            if (saved != null && !saved.isEmpty()) {
+                hosts.add(saved);
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            Enumeration<NetworkInterface> ifs = NetworkInterface.getNetworkInterfaces();
+            while (ifs != null && ifs.hasMoreElements()) {
+                NetworkInterface ni = ifs.nextElement();
+                if (!ni.isUp() || ni.isLoopback()) {
+                    continue;
+                }
+                Enumeration<InetAddress> addrs = ni.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress a = addrs.nextElement();
+                    if (a instanceof Inet4Address && a.isSiteLocalAddress()) {
+                        String ip = a.getHostAddress();
+                        int cut = ip.lastIndexOf('.');
+                        if (cut <= 0) {
+                            continue;
+                        }
+                        String prefix = ip.substring(0, cut + 1);
+                        for (int i = 1; i <= 254; i++) {
+                            String h = prefix + i;
+                            if (!hosts.contains(h)) {
+                                hosts.add(h);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        if (hosts.isEmpty()) {
+            return null;
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(48);
+        CompletionService<String> done = new ExecutorCompletionService<>(pool);
+        for (final String h : hosts) {
+            done.submit(() -> probeServer(h) ? ("http://" + h + ":" + PANEL_PORT) : null);
+        }
+        String found = null;
+        long deadline = System.currentTimeMillis() + 7000;
+        try {
+            for (int i = 0; i < hosts.size(); i++) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    break;
+                }
+                Future<String> f = done.poll(left, TimeUnit.MILLISECONDS);
+                if (f == null) {
+                    break;
+                }
+                String r = f.get();
+                if (r != null) {
+                    found = r;
+                    break;
+                }
+            }
+        } catch (Exception ignored) {
+        } finally {
+            pool.shutdownNow();
+        }
+        return found;
+    }
+
+    private boolean probeServer(String host) {
+        HttpURLConnection conn = null;
+        try {
+            URL u = new URL("http://" + host + ":" + PANEL_PORT + "/api/version");
+            conn = (HttpURLConnection) u.openConnection();
+            conn.setConnectTimeout(450);
+            conn.setReadTimeout(800);
+            conn.setUseCaches(false);
+            conn.setRequestProperty("Connection", "close");
+            if (conn.getResponseCode() != 200) {
+                return false;
+            }
+            StringBuilder sb = new StringBuilder();
+            try (BufferedReader br = new BufferedReader(
+                    new InputStreamReader(conn.getInputStream(), "utf-8"))) {
+                char[] buf = new char[512];
+                int n;
+                while ((n = br.read(buf)) > 0 && sb.length() < 2048) {
+                    sb.append(buf, 0, n);
+                }
+            }
+            JSONObject j = new JSONObject(sb.toString());
+            if (!j.optBoolean("ok")) {
+                return false;
+            }
+            String app = j.optString("app", "");
+            if (!app.isEmpty()) {
+                return "opencode-dashboard".equals(app);
+            }
+            return j.optString("version", "").length() > 0;
+        } catch (Exception e) {
+            return false;
+        } finally {
+            if (conn != null) {
+                conn.disconnect();
+            }
+        }
+    }
+
     private void askUrl(String current, boolean first) {
         final EditText input = new EditText(this);
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         input.setText(current);
         new AlertDialog.Builder(this)
                 .setTitle(first ? "OpenCode panel adresi" : "Adresi degistir")
-                .setMessage("PC'de dashboard acik olmali. Ornek: http://192.168.1.130:8089")
+                .setMessage("PC'de dashboard acik ve ayni Wi-Fi'de olmali. Ornek: http://192.168.1.50:8089")
                 .setView(input)
                 .setCancelable(!first)
                 .setPositiveButton("Baglan", (dialog, which) -> {
@@ -300,12 +484,17 @@ public class MainActivity extends Activity {
     @Override
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, 1, 0, "Adres");
+        menu.add(0, 2, 1, "Sunucuyu bul");
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        askUrl(prefs.getString(KEY_URL, DEFAULT_URL), false);
+        if (item.getItemId() == 2) {
+            discoverServer(true);
+        } else {
+            askUrl(prefs.getString(KEY_URL, ""), false);
+        }
         return true;
     }
 

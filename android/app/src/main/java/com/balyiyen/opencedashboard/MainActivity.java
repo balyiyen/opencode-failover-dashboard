@@ -31,6 +31,7 @@ import android.webkit.WebViewClient;
 import android.widget.EditText;
 import android.widget.Toast;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
@@ -67,9 +68,16 @@ public class MainActivity extends Activity {
     private boolean apkBusy;
     private boolean discovering;
     private String lastAutoFailedHost = "";
+    private static final String KEY_AUTO_UPD_VER = "auto_upd_ver";
+    private static final String KEY_AUTO_UPD_TIME = "auto_upd_time";
+    private static final String RELEASE_API =
+            "https://api.github.com/repos/balyiyen/opencode-failover-dashboard/releases/latest";
+
     private String currentUrl = "";
     private boolean pageLoaded;
     private Runnable loadTimeout;
+    private boolean updateCheckBusy;
+    private AlertDialog updateStatusDialog;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     @Override
@@ -136,11 +144,20 @@ public class MainActivity extends Activity {
         });
         web.addJavascriptInterface(new Bridge(), "Android");
         loadInitial();
+        // Panel acilmasa bile uygulama kendini GitHub surumlerinden guncelleyebilir.
+        mainHandler.postDelayed(() -> checkUpdateFlow(true), 1800);
     }
 
     @Override
     protected void onResume() {
         super.onResume();
+        if (updateStatusDialog != null) {
+            try {
+                updateStatusDialog.dismiss();
+            } catch (Exception ignored) {
+            }
+            updateStatusDialog = null;
+        }
         // Kullanici "bilinmeyen kaynak" iznini verip geri donduyse kurulumu ac.
         if (pendingApk != null && pendingApk.exists() && canInstallPackages()) {
             File apk = pendingApk;
@@ -157,6 +174,16 @@ public class MainActivity extends Activity {
             } catch (Exception e) {
                 return "";
             }
+        }
+
+        @JavascriptInterface
+        public void checkForUpdate() {
+            runOnUiThread(() -> checkUpdateFlow(false));
+        }
+
+        @JavascriptInterface
+        public void showAddressGuide() {
+            runOnUiThread(() -> MainActivity.this.showAddressGuide());
         }
 
         @JavascriptInterface
@@ -196,13 +223,30 @@ public class MainActivity extends Activity {
 
     private void notifyWeb(final String state, final int percent, final String msg) {
         runOnUiThread(() -> {
-            if (web == null) {
-                return;
+            if (web != null) {
+                String js = "window.__androidUpdateState&&window.__androidUpdateState("
+                        + JSONObject.quote(state) + "," + percent + ","
+                        + JSONObject.quote(msg == null ? "" : msg) + ")";
+                web.evaluateJavascript(js, null);
             }
-            String js = "window.__androidUpdateState&&window.__androidUpdateState("
-                    + JSONObject.quote(state) + "," + percent + ","
-                    + JSONObject.quote(msg == null ? "" : msg) + ")";
-            web.evaluateJavascript(js, null);
+            if (updateStatusDialog != null) {
+                String text = null;
+                if ("downloading".equals(state)) {
+                    text = "Yeni sürüm indiriliyor… %" + percent;
+                } else if ("downloaded".equals(state)) {
+                    text = "APK indirildi; kurulum ekranı açılıyor…";
+                } else if ("installing".equals(state)) {
+                    text = "Kurulum ekranı açıldı; kurulumu onaylayın.";
+                } else if ("error".equals(state)) {
+                    text = "Güncelleme hatası: " + (msg == null ? "" : msg);
+                }
+                if (text != null) {
+                    try {
+                        updateStatusDialog.setMessage(text);
+                    } catch (Exception ignored) {
+                    }
+                }
+            }
         });
     }
 
@@ -494,7 +538,184 @@ public class MainActivity extends Activity {
                 + "<body style='font-family:sans-serif;padding:28px;color:#333'>"
                 + "<h2 style='font-size:20px'>" + title + "</h2>"
                 + "<p style='color:#666'>" + message + "</p>"
-                + "</body></html>";
+                + "<div style='display:flex;gap:10px;flex-wrap:wrap;margin-top:18px'>"
+                + "<button onclick=\"Android.showAddressGuide()\" style=\"padding:9px 14px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#334155\">Adres nasıl alınır?</button>"
+                + "<button onclick=\"Android.checkForUpdate()\" style=\"padding:9px 14px;border:0;border-radius:8px;background:#ea580c;color:#fff\">Uygulamayı güncelle</button>"
+                + "</div></body></html>";
+    }
+
+    private String currentAppVersion() {
+        try {
+            String v = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+            return v == null ? "" : v;
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    private static int cmpVer(String a, String b) {
+        String[] x = (a == null ? "" : a).replaceFirst("^[vV]", "").split("[.\\-+]");
+        String[] y = (b == null ? "" : b).replaceFirst("^[vV]", "").split("[.\\-+]");
+        int n = Math.max(Math.max(x.length, y.length), 4);
+        for (int i = 0; i < n; i++) {
+            int xi = i < x.length ? parseIntSafe(x[i]) : 0;
+            int yi = i < y.length ? parseIntSafe(y[i]) : 0;
+            if (xi != yi) {
+                return xi > yi ? 1 : -1;
+            }
+        }
+        return 0;
+    }
+
+    private static int parseIntSafe(String s) {
+        try {
+            int i = 0;
+            while (i < s.length() && Character.isDigit(s.charAt(i))) {
+                i++;
+            }
+            return i == 0 ? 0 : Integer.parseInt(s.substring(0, i));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void showUpdateStatus(String msg) {
+        try {
+            if (updateStatusDialog == null) {
+                updateStatusDialog = new AlertDialog.Builder(this)
+                        .setTitle("Uygulama güncelleme")
+                        .setMessage(msg)
+                        .setNegativeButton("Kapat", null)
+                        .create();
+                updateStatusDialog.setOnDismissListener(d -> updateStatusDialog = null);
+            } else {
+                updateStatusDialog.setMessage(msg);
+            }
+            if (!updateStatusDialog.isShowing()) {
+                updateStatusDialog.show();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void startNativeUpdate(final String url, final String version) {
+        if (apkBusy) {
+            return;
+        }
+        apkBusy = true;
+        showUpdateStatus("v" + version + " indiriliyor… %0");
+        downloadApk(url);
+    }
+
+    private void checkUpdateFlow(final boolean auto) {
+        if (updateCheckBusy) {
+            return;
+        }
+        updateCheckBusy = true;
+        new Thread(() -> {
+            String tag = "";
+            String apkUrl = "";
+            String err = null;
+            HttpURLConnection conn = null;
+            try {
+                URL u = new URL(RELEASE_API);
+                conn = (HttpURLConnection) u.openConnection();
+                conn.setConnectTimeout(12000);
+                conn.setReadTimeout(15000);
+                conn.setRequestProperty("User-Agent", "opencode-dashboard-android");
+                conn.setRequestProperty("Accept", "application/vnd.github+json");
+                int code = conn.getResponseCode();
+                if (code != 200) {
+                    throw new IllegalStateException("http_" + code);
+                }
+                StringBuilder sb = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(
+                        new InputStreamReader(conn.getInputStream(), "utf-8"))) {
+                    char[] buf = new char[2048];
+                    int n;
+                    while ((n = br.read(buf)) > 0) {
+                        sb.append(buf, 0, n);
+                        if (sb.length() > 500000) {
+                            break;
+                        }
+                    }
+                }
+                JSONObject j = new JSONObject(sb.toString());
+                tag = j.optString("tag_name", "");
+                JSONArray assets = j.optJSONArray("assets");
+                if (assets != null) {
+                    for (int i = 0; i < assets.length(); i++) {
+                        JSONObject a = assets.getJSONObject(i);
+                        String name = a.optString("name", "");
+                        String dl = a.optString("browser_download_url", "");
+                        if (name.startsWith("OpenCode.Panel-") && name.endsWith(".apk") && !dl.isEmpty()) {
+                            apkUrl = dl;
+                            break;
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                err = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
+            } finally {
+                if (conn != null) {
+                    conn.disconnect();
+                }
+            }
+            final String ftag = tag;
+            final String furl = apkUrl;
+            final String ferr = err;
+            runOnUiThread(() -> {
+                updateCheckBusy = false;
+                if (ferr != null || ftag.isEmpty() || furl.isEmpty()) {
+                    if (!auto) {
+                        Toast.makeText(this, "Güncelleme kontrol edilemedi" + (ferr == null ? "" : ": " + ferr),
+                                Toast.LENGTH_LONG).show();
+                    }
+                    return;
+                }
+                String latest = ftag.startsWith("v") || ftag.startsWith("V") ? ftag.substring(1) : ftag;
+                String cur = currentAppVersion();
+                if (cmpVer(latest, cur) <= 0) {
+                    if (!auto) {
+                        Toast.makeText(this, "Güncel sürüm: v" + cur, Toast.LENGTH_SHORT).show();
+                    }
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                if (auto) {
+                    String seen = prefs.getString(KEY_AUTO_UPD_VER, "");
+                    long ts = prefs.getLong(KEY_AUTO_UPD_TIME, 0L);
+                    if (latest.equals(seen) && now - ts < 12L * 3600L * 1000L) {
+                        return;
+                    }
+                    prefs.edit().putString(KEY_AUTO_UPD_VER, latest).putLong(KEY_AUTO_UPD_TIME, now).apply();
+                    startNativeUpdate(furl, latest);
+                } else {
+                    new AlertDialog.Builder(this)
+                            .setTitle("Uygulama güncelleme")
+                            .setMessage("Yeni sürüm hazır: v" + latest + " (mevcut: v" + cur
+                                    + "). APK indirilip kurulum ekranı açılsın mı?")
+                            .setPositiveButton("Güncelle", (d, w) -> startNativeUpdate(furl, latest))
+                            .setNegativeButton("Sonra", null)
+                            .show();
+                }
+            });
+        }).start();
+    }
+
+    private void showAddressGuide() {
+        new AlertDialog.Builder(this)
+                .setTitle("Adres nasıl alınır?")
+                .setMessage("Uzak bağlantı adresi panel sahibinden alınır:\n\n"
+                        + "1) Panel sahibi bilgisayarda dashboard'u açar.\n"
+                        + "2) Üstteki telefon/QR simgesine (Telefonda aç) basar.\n"
+                        + "3) 'İnternetten bağlan (OpenTunnel...)' bölümündeki adresi kopyalar.\n"
+                        + "4) Size gelen adresi burada 'Adresi gir' penceresine yapıştırıp Bağlan'a basarsınız.\n\n"
+                        + "Adres https://...opentunnel.xyz/?k=... biçimindedir. Bir kez girilir, sonra hatırlanır. "
+                        + "Aynı Wi-Fi'deyseniz panel otomatik bulunur ve adres kendiliğinden kaydedilir.")
+                .setPositiveButton("Adresi gir", (d, w) -> askUrl(prefs.getString(KEY_REMOTE, ""), true))
+                .setNegativeButton("Kapat", null)
+                .show();
     }
 
     private void showAddressNeeded() {
@@ -509,9 +730,11 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Sunucu adresi gerekli")
                 .setMessage("Uzak panel adresini yapistirin (https://...opentunnel.xyz/?k=...). "
+                        + "Adresi panel sahibinden isteyin; 'Adres nasıl alınır?' rehberine bakabilirsiniz. "
                         + "Ayni Wi-Fi agindaysaniz panel otomatik bulunur.")
                 .setPositiveButton("Adresi gir", (d, w) -> askUrl(prefs.getString(KEY_REMOTE, ""), true))
-                .setNeutralButton("Wi-Fi'de ara", (d, w) -> discoverServer(true))
+                .setNeutralButton("Adres nasıl alınır?", (d, w) -> showAddressGuide())
+                .setNegativeButton("Wi-Fi'de ara", (d, w) -> discoverServer(true))
                 .setCancelable(true)
                 .show();
     }
@@ -529,10 +752,11 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this)
                 .setTitle("Mobil veri icin uzak adres gerekli")
                 .setMessage("Wi-Fi'ye baglanip paneli bir kez acin; uzak adres otomatik kaydedilir. "
-                        + "Ya da panelin telefon modalindeki OpenTunnel adresini yapistirin.")
+                        + "Ya da panel sahibinden OpenTunnel adresini isteyip 'Adresi gir' ile yapistirin.")
                 .setPositiveButton("Adresi gir", (d, w) -> askUrl("", false))
-                .setNeutralButton("Tekrar dene", (d, w) -> loadWithWatch(localUrl))
-                .setNegativeButton("Kapat", null)
+                .setNeutralButton("Adres nasıl alınır?", (d, w) -> showAddressGuide())
+                .setNegativeButton("Tekrar dene", (d, w) -> loadWithWatch(localUrl))
+                .setCancelable(true)
                 .show();
     }
 
@@ -637,8 +861,10 @@ public class MainActivity extends Activity {
                 new AlertDialog.Builder(this)
                         .setTitle("Sunucu bulunamadı")
                         .setMessage("Sunucuda dashboard açık olmalı; telefon aynı Wi-Fi'de ya da Tailscale VPN açık olmalı. "
-                                + "Uzaktan bağlanmak için OpenTunnel adresini (https://...opentunnel.xyz/?k=...) 'Elle gir' ile yapıştırın.")
+                                + "Uzaktan bağlanmak için panel sahibinden OpenTunnel adresini (https://...opentunnel.xyz/?k=...) "
+                                + "isteyip 'Elle gir' ile yapıştırın.")
                         .setPositiveButton("Elle gir", (d, w) -> askUrl(prefs.getString(KEY_URL, ""), false))
+                        .setNeutralButton("Adres nasıl alınır?", (d, w) -> showAddressGuide())
                         .setNegativeButton("Tekrar dene", (d, w) -> discoverServer(true))
                         .setCancelable(false)
                         .show();
@@ -781,6 +1007,7 @@ public class MainActivity extends Activity {
                         + "veya Tailscale/alan adi adresini yapistirin.")
                 .setView(input)
                 .setCancelable(!first)
+                .setNeutralButton("Adres nasıl alınır?", (d, w) -> showAddressGuide())
                 .setPositiveButton("Baglan", (dialog, which) -> {
                     String u = input.getText().toString().trim();
                     if (!u.startsWith("http://") && !u.startsWith("https://")) {
@@ -806,13 +1033,20 @@ public class MainActivity extends Activity {
     public boolean onCreateOptionsMenu(Menu menu) {
         menu.add(0, 1, 0, "Adres");
         menu.add(0, 2, 1, "Sunucuyu bul");
+        menu.add(0, 3, 2, "Adres nasıl alınır?");
+        menu.add(0, 4, 3, "Uygulamayı güncelle");
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
-        if (item.getItemId() == 2) {
+        int id = item.getItemId();
+        if (id == 2) {
             discoverServer(true);
+        } else if (id == 3) {
+            showAddressGuide();
+        } else if (id == 4) {
+            checkUpdateFlow(false);
         } else {
             askUrl(prefs.getString(KEY_URL, ""), false);
         }

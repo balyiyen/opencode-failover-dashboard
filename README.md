@@ -205,8 +205,11 @@ of a newly sent message.
   the dashboard on Wi-Fi it stores the OpenTunnel address automatically and uses
   it on mobile data instead of the Wi-Fi address (no white screen wait). To
   connect from another phone/friend, copy the OpenTunnel address from the phone
-  dialog and paste it into the app's **Address** dialog. Disable with
-  `DASHBOARD_TUNNEL=0`.
+  dialog and paste it into the app's **Address** dialog; the in-app **How to get
+  the address?** guide explains the steps. Even when the dashboard cannot be
+  reached, the Android app checks GitHub releases: **Update app** in the menu and
+  automatic update on launch download the new APK and open the installer.
+  Disable with `DASHBOARD_TUNNEL=0`.
 - **Remote access — Tailscale (fallback):** install
   [Tailscale](https://tailscale.com/download) on the server/PC and on the phone,
   and sign in with the same account. The dashboard detects the Tailscale IP

@@ -1226,6 +1226,18 @@ function apiRefresh(){
   }).catch(function(){});
 }
 apiRefresh();
+function ocdSyncRemoteUrl(){
+  try{ if(!(window.Android&&Android.saveRemoteUrl))return; }catch(e){return;}
+  var tries=0;
+  function attempt(){
+    fetch('/api/tunnel').then(function(r){return r.json();}).then(function(d){
+      if(d&&d.connected&&d.auth_url){try{Android.saveRemoteUrl(d.auth_url);}catch(e){}}
+      else if(++tries<6)setTimeout(attempt,4000);
+    }).catch(function(){if(++tries<6)setTimeout(attempt,4000);});
+  }
+  attempt();
+}
+ocdSyncRemoteUrl();
 
 """
 

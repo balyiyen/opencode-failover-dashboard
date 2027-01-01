@@ -201,7 +201,11 @@ of a newly sent message.
   created automatically on first launch. The **Connect from the internet**
   section in the phone dialog shows a QR/address with a random route name plus an
   auto-generated access token (`?k=...`); tunnel requests without the token get
-  HTTP 403. Save the address/QR once in the phone app. Disable with
+  HTTP 403. Save the address/QR once in the phone app. When the Android app opens
+  the dashboard on Wi-Fi it stores the OpenTunnel address automatically and uses
+  it on mobile data instead of the Wi-Fi address (no white screen wait). To
+  connect from another phone/friend, copy the OpenTunnel address from the phone
+  dialog and paste it into the app's **Address** dialog. Disable with
   `DASHBOARD_TUNNEL=0`.
 - **Remote access — Tailscale (fallback):** install
   [Tailscale](https://tailscale.com/download) on the server/PC and on the phone,

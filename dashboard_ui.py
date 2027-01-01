@@ -141,12 +141,13 @@ I18N = {
         "save": "Kaydet",
         "update_phone_current": "Telefon uygulaması",
         "update_phone_downloading": "APK indiriliyor… %{p}",
-        "update_phone_downloaded": "APK indirildi; kurulum ekranı açılıyor…",
-        "update_phone_installing": "Kurulum ekranı açıldı; kurulumu onaylayın.",
-        "update_phone_permission": "Kurulum için 'bilinmeyen kaynaklardan yükleme' iznini verin; izin ekranı açıldı.",
+        "update_phone_downloaded": "APK indirildi; Android'in kendi kurulum penceresi açılıyor…",
+        "update_phone_installing": "Android'in kendi kurulum penceresi ekranın altında açıldı: 'Güncelle' / 'Yükle' düğmesine basın. Kurulum bitince uygulama yeniden açılır.",
+        "update_phone_permission": "Android izin ekranı açıldı: 'Bu kaynaktan izin ver' seçeneğini açıp geri dönün; kurulum penceresi otomatik açılacak.",
+        "update_phone_guide": "Telefonda güncelleme: ekranın altında Android'in kendi kurulum penceresi açılır; o penceredeki 'Güncelle' / 'Yükle' düğmesine basmanız yeterlidir.",
         "update_phone_err": "Telefon güncellemesi başlatılamadı: {err}",
         "update_both_hint": "PC ve telefon uygulaması ayrı ayrı güncellenebilir.",
-        "update_phone_hint": "Telefon uygulaması için yeni sürüm hazır (v{latest}).",
+        "update_phone_hint": "Telefon uygulaması için yeni sürüm hazır (v{latest}). Güncelle'ye bastığınızda Android'in kendi kurulum penceresi açılır; o pencerede 'Güncelle' / 'Yükle' düğmesine basın.",
         "update_pc_hint": "PC için yeni sürüm hazır (v{latest}); mevcut: v{current}.",
         "about_update_hint": "Güncelleme tek düğmeyle yapılır; telefondan hem PC hem telefon uygulaması güncellenebilir.",
         "about_update_btn": "Güncellemeyi kontrol et",
@@ -351,12 +352,13 @@ I18N = {
         "save": "Save",
         "update_phone_current": "Phone app",
         "update_phone_downloading": "Downloading APK… {p}%",
-        "update_phone_downloaded": "APK downloaded; opening the installer…",
-        "update_phone_installing": "Installer opened; confirm the installation.",
-        "update_phone_permission": "Allow 'install unknown apps' to continue; the permission screen has opened.",
+        "update_phone_downloaded": "APK downloaded; Android's own installer window is opening…",
+        "update_phone_installing": "Android's own installer window opened at the bottom: tap 'Update' / 'Install'. The app reopens when installation finishes.",
+        "update_phone_permission": "Android's permission screen opened: enable 'Allow from this source' and come back; the installer window will open automatically.",
+        "update_phone_guide": "Phone update: Android's own installer window appears at the bottom of the screen; just tap 'Update' / 'Install' there.",
         "update_phone_err": "Could not start the phone update: {err}",
         "update_both_hint": "The PC and phone apps can be updated separately.",
-        "update_phone_hint": "A new phone app version is ready (v{latest}).",
+        "update_phone_hint": "A new phone app version is ready (v{latest}). When you tap Update, Android's own installer window opens; tap 'Update' / 'Install' there.",
         "update_pc_hint": "A new PC version is ready (v{latest}); current: v{current}.",
         "about_update_hint": "Updates use a single button; from the phone you can update both the PC and the phone app.",
         "about_update_btn": "Check for updates",
@@ -970,12 +972,13 @@ function runPhoneUpdate(){
 function renderUpdate(d){
   var cur=updEl('updCurrent');if(cur)cur.textContent='v'+(d.current||'');
   var lat=updEl('updLatest');if(lat)lat.textContent=d.latest?('v'+d.latest):'—';
-  var apply=updEl('updApplyBtn'),dlE=updEl('updDlExe'),dlA=updEl('updDlApk'),pbtn=updEl('updPhoneBtn');
+  var apply=updEl('updApplyBtn'),dlE=updEl('updDlExe'),dlA=updEl('updDlApk'),pbtn=updEl('updPhoneBtn'),pguide=updEl('updPhoneGuide');
   var mobile=/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent);
   var hasAndroid=!!(window.Android&&Android.installApk);
   showUpdProgress(false);
   if(apply){apply.style.display='none';apply.disabled=false;}
   if(pbtn){pbtn.style.display='none';pbtn.disabled=false;}
+  if(pguide)pguide.style.display='none';
   if(dlE)dlE.style.display='none';
   if(dlA)dlA.style.display='none';
   _updApkUrl=d.apk_url||'';
@@ -996,6 +999,7 @@ function renderUpdate(d){
     if(hasAndroid&&pbtn){
       if(phoneUpd){
         pbtn.style.display='';
+        if(pguide)pguide.style.display='';
         msgs.push(T.update_phone_hint.replace('{latest}',d.latest||''));
       }
     }else if(dlA){
@@ -1837,6 +1841,7 @@ def render(od, lang="tr"):
           <a id="updDlApk" class="btn btn-outline-secondary btn-sm" style="display:none" target="_blank" rel="noopener">{tr(lang, "update_dl_apk")}</a>
           <button type="button" class="btn btn-outline-secondary btn-sm" onclick="closeUpdate()">{tr(lang, "close")}</button>
         </div>
+        <p id="updPhoneGuide" class="small text-secondary" style="display:none;margin:12px 0 0;padding:8px 10px;border:1px solid var(--tblr-border-color);border-radius:8px;background:var(--tblr-bg-surface-secondary)">{tr(lang, "update_phone_guide")}</p>
       </div>
     </div>
 

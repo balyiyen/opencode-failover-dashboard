@@ -232,11 +232,15 @@ public class MainActivity extends Activity {
             if (updateStatusDialog != null) {
                 String text = null;
                 if ("downloading".equals(state)) {
-                    text = "Yeni sürüm indiriliyor… %" + percent;
+                    text = "Yeni sürüm indiriliyor… %" + percent
+                            + "\n\nİndirme bitince ekranın altında Android'in kendi kurulum penceresi açılacak. "
+                            + "Oradaki 'Güncelle' (veya 'Yükle') düğmesine basın.";
                 } else if ("downloaded".equals(state)) {
-                    text = "APK indirildi; kurulum ekranı açılıyor…";
+                    text = "APK indirildi; ekranın altında Android'in kendi kurulum penceresi açılıyor…";
                 } else if ("installing".equals(state)) {
-                    text = "Kurulum ekranı açıldı; kurulumu onaylayın.";
+                    text = "Ekranın altında Android'in kendi kurulum penceresi açıldı.\n\n"
+                            + "Güncellemek için oradaki 'Güncelle' (veya 'Yükle') düğmesine basın. "
+                            + "Kurulum bitince uygulama yeniden açılacak.";
                 } else if ("error".equals(state)) {
                     text = "Güncelleme hatası: " + (msg == null ? "" : msg);
                 }
@@ -326,6 +330,16 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!canInstallPackages()) {
                         pendingApk = out;
+                        if (updateStatusDialog != null) {
+                            try {
+                                updateStatusDialog.setMessage("Android izin ekranı açıldı.\n\n"
+                                        + "'Bu kaynaktan izin ver' seçeneğini açıp geri dönün; "
+                                        + "kurulum penceresi otomatik açılacak.");
+                            } catch (Exception ignored) {
+                            }
+                        }
+                        Toast.makeText(this, "İzin ekranı: 'Bu kaynaktan izin ver'i açıp geri dönün",
+                                Toast.LENGTH_LONG).show();
                         try {
                             Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                                     Uri.parse("package:" + getPackageName()));
@@ -603,7 +617,8 @@ public class MainActivity extends Activity {
             return;
         }
         apkBusy = true;
-        showUpdateStatus("v" + version + " indiriliyor… %0");
+        showUpdateStatus("v" + version + " indiriliyor… %0\n\nİndirme bitince ekranın altında Android'in kendi kurulum penceresi açılacak. "
+                + "Oradaki 'Güncelle' (veya 'Yükle') düğmesine basın.");
         downloadApk(url);
     }
 
@@ -694,7 +709,8 @@ public class MainActivity extends Activity {
                     new AlertDialog.Builder(this)
                             .setTitle("Uygulama güncelleme")
                             .setMessage("Yeni sürüm hazır: v" + latest + " (mevcut: v" + cur
-                                    + "). APK indirilip kurulum ekranı açılsın mı?")
+                                    + "). APK indirilip ekranın altında Android'in kendi kurulum penceresi açılsın mı?\n\n"
+                                    + "Açılan pencerede 'Güncelle' (veya 'Yükle') düğmesine basmanız yeterlidir.")
                             .setPositiveButton("Güncelle", (d, w) -> startNativeUpdate(furl, latest))
                             .setNegativeButton("Sonra", null)
                             .show();
